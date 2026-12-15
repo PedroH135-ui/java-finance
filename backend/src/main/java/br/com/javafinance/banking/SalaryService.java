@@ -35,7 +35,7 @@ public class SalaryService {
         if(((Number)entry.get("version")).longValue()!=input.version())throw ApiException.conflict("O registro mudou. Feche os detalhes e consulte novamente.");
         if(!"CREDIT".equals(entry.get("direction"))||!"POSTED".equals(entry.get("provider_status"))||Boolean.TRUE.equals(entry.get("hidden"))||"IGNORED".equals(entry.get("state"))||entry.get("movement_id")!=null||entry.get("transfer_id")!=null)
             throw ApiException.bad("Marque como salário somente um recebimento bancário efetivado, visível e sem vínculo de transferência ou lançamento.");
-        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM valid_financial_nature WHERE owner_id=? AND entry_id=? AND nature<>'ORDINARY')",Boolean.class,owner,id)))
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM effective_financial_nature WHERE owner_id=? AND entry_id=? AND nature<>'ORDINARY')",Boolean.class,owner,id)))
             throw ApiException.bad("Revise a natureza financeira antes de marcar este recebimento como salário.");
         var candidates=jdbc.query("SELECT id,name,archived FROM category WHERE owner_id=? AND kind='INCOME' ORDER BY id",(rs,n)->Map.of("id",rs.getObject(1,UUID.class),"name",rs.getString(2),"archived",rs.getBoolean(3)),owner)
             .stream().filter(c->Set.of("salário","salario").contains(key((String)c.get("name")))).toList();

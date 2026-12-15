@@ -13,7 +13,7 @@ public class FinancialRecordService {
     public record Record(UUID id,String description,BigDecimal amount,String kind,String status,UUID accountId,
         UUID destinationId,UUID categoryId,LocalDate operationDate,LocalDate competence,LocalDate dueDate,
         LocalDate settledDate,String source,String notes,long version,UUID bankEntryId,UUID bankLinkId,
-        Long bankEntryVersion,String bankProviderStatus,String bankState,boolean hidden,String categorySource,String financialNature,String categoryResolution,String suggestedNature,String categoryPendingReason) {}
+        Long bankEntryVersion,String bankProviderStatus,String bankState,boolean hidden,String categorySource,String financialNature,String categoryResolution,String suggestedNature,String categoryPendingReason,boolean automaticNature) {}
     public record Page(List<Record> items,long total,int page,int size,long pages) {}
     private final NamedParameterJdbcTemplate jdbc;
     private final br.com.javafinance.organization.FinancialNatureService natures;
@@ -27,7 +27,7 @@ public class FinancialRecordService {
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Page list(UUID owner,LocalDate from,LocalDate to,UUID account,String category,Movement.Kind kind,
         Movement.Status status,String text,int page,int size,String sort,String direction,String basis,boolean hidden,boolean consumption) {
-        String relation=consumption?"consumption_record":"financial_record";
+        String relation=consumption?"recognized_consumption":"financial_record";
         if(from==null || to==null || to.isBefore(from) || to.isAfter(from.plusYears(10)) || page<0 || page>10000
             || size<1 || size>100 || !FIELDS.containsKey(sort) || !Set.of("asc","desc").contains(direction)
             || !Set.of("operationDate","competence","settledDate").contains(basis) || text.length()>200)
@@ -37,7 +37,7 @@ public class FinancialRecordService {
         long total=jdbc.queryForObject("SELECT count(*) FROM "+relation+" WHERE "+where,args,Long.class);
         args.put("limit",size); args.put("offset",page*size);
         var rules=natures.rules();
-        var rows=jdbc.query("SELECT f.*,COALESCE(b.category_source,x.category_source) category_source,COALESCE(b.category_auto_resolution,x.category_auto_resolution) category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature FROM (SELECT * FROM "+relation+" WHERE "+where+" ORDER BY "+FIELDS.get(sort)+" "+direction+",id LIMIT :limit OFFSET :offset) f LEFT JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN bank_card_charge x ON x.id=f.id AND x.owner_id=f.owner_id AND f.source='CARD' LEFT JOIN valid_financial_nature n ON n.entry_id=f.bank_entry_id AND n.owner_id=f.owner_id ORDER BY f."+FIELDS.get(sort)+" "+direction+",f.id",args,
+        var rows=jdbc.query("SELECT f.*,COALESCE(b.category_source,x.category_source) category_source,COALESCE(b.category_auto_resolution,x.category_auto_resolution) category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature,n.automatic automatic_nature FROM (SELECT * FROM "+relation+" WHERE "+where+" ORDER BY "+FIELDS.get(sort)+" "+direction+",id LIMIT :limit OFFSET :offset) f LEFT JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN bank_card_charge x ON x.id=f.id AND x.owner_id=f.owner_id AND f.source='CARD' LEFT JOIN effective_financial_nature n ON n.entry_id=f.bank_entry_id AND n.owner_id=f.owner_id ORDER BY f."+FIELDS.get(sort)+" "+direction+",f.id",args,
             (rs,n)->map(rs,rules));
         return new Page(rows,total,page,size,(total+size-1)/size);
     }
@@ -58,7 +58,7 @@ public class FinancialRecordService {
         }
         if(account!=null) { where+=" AND (account_id=:account OR destination_id=:account)"; args.put("account",account); }
         if(category!=null && !category.isBlank()) {
-            if(category.equals("uncategorized")) where+=" AND category_id IS NULL AND kind IN ('INCOME','EXPENSE')"+(relation.equals("consumption_record")?"":" AND EXISTS(SELECT 1 FROM consumption_record cr WHERE cr.id="+relation+".id AND cr.owner_id="+relation+".owner_id)");
+            if(category.equals("uncategorized")) where+=" AND category_id IS NULL AND kind IN ('INCOME','EXPENSE')"+(relation.equals("recognized_consumption")?"":" AND EXISTS(SELECT 1 FROM recognized_consumption cr WHERE cr.id="+relation+".id AND cr.owner_id="+relation+".owner_id)");
             else { try { args.put("category",UUID.fromString(category)); } catch(IllegalArgumentException ex) { throw ApiException.bad("Categoria inválida."); }
                 where+=" AND category_id=:category"; }
         }
@@ -78,9 +78,9 @@ public class FinancialRecordService {
                 || !Set.of("operationDate","competence","settledDate").contains(basis) || text.length()>200)
             throw ApiException.bad("Período ou filtro inválido.");
         var args=new HashMap<String,Object>();
-        var relation=consumption?"consumption_record":"financial_record";
+        var relation=consumption?"recognized_consumption":"financial_record";
         var entries=filters(owner,from,to,account,category,kind,status,text,basis,hidden,relation,args);
-        var eligible=filters(owner,from,to,account,category,kind,status,text,basis,hidden,"consumption_record",args);
+        var eligible=filters(owner,from,to,account,category,kind,status,text,basis,hidden,"recognized_consumption",args);
         // A reconciled card can have several charges in place of one bank payment.
         // Keep statement counts independent of recognized consumption and include months with only transfers.
         String sql="""
@@ -89,7 +89,7 @@ public class FinancialRecordService {
               UNION ALL
               SELECT %1$s, 0, CASE WHEN kind='INCOME' THEN amount ELSE 0 END,
                      CASE WHEN kind='EXPENSE' THEN amount ELSE 0 END
-              FROM consumption_record WHERE %4$s AND NOT hidden AND status='CONFIRMED' AND kind IN ('INCOME','EXPENSE')
+              FROM recognized_consumption WHERE %4$s AND NOT hidden AND status='CONFIRMED' AND kind IN ('INCOME','EXPENSE')
             )
             SELECT to_char(date_trunc('month',day),'YYYY-MM') AS month,
                    coalesce(sum(income),0) AS income, coalesce(sum(expenses),0) AS expenses,
@@ -107,7 +107,7 @@ public class FinancialRecordService {
 
     public Record entry(UUID owner,UUID id){
         var rules=natures.rules();
-        var rows=jdbc.query("SELECT f.*,b.category_source,b.category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature FROM financial_record f JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN valid_financial_nature n ON n.entry_id=b.id AND n.owner_id=b.owner_id WHERE b.id=:id AND b.owner_id=:owner",Map.of("id",id,"owner",owner),(rs,n)->map(rs,rules));
+        var rows=jdbc.query("SELECT f.*,b.category_source,b.category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature,n.automatic automatic_nature FROM financial_record f JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN effective_financial_nature n ON n.entry_id=b.id AND n.owner_id=b.owner_id WHERE b.id=:id AND b.owner_id=:owner",Map.of("id",id,"owner",owner),(rs,n)->map(rs,rules));
         return rows.stream().findFirst().orElseThrow(ApiException::missing);
     }
     private Record map(java.sql.ResultSet rs,List<br.com.javafinance.organization.FinancialNatureService.Rule> rules) throws java.sql.SQLException {
@@ -126,6 +126,6 @@ public class FinancialRecordService {
                 rs.getObject("operation_date",LocalDate.class),rs.getObject("competence",LocalDate.class),rs.getObject("due_date",LocalDate.class),
                 rs.getObject("settled_date",LocalDate.class),rs.getString("source"),rs.getString("notes"),rs.getLong("version"),
                 rs.getObject("bank_entry_id",UUID.class),rs.getObject("bank_link_id",UUID.class),rs.getObject("bank_entry_version",Long.class),
-                rs.getString("bank_provider_status"),rs.getString("bank_state"),rs.getBoolean("hidden"),rs.getString("category_source"),rs.getString("financial_nature"),rs.getString("category_auto_resolution"),suggested==null?null:suggested.nature(),pending);
+                rs.getString("bank_provider_status"),rs.getString("bank_state"),rs.getBoolean("hidden"),rs.getString("category_source"),rs.getString("financial_nature"),rs.getString("category_auto_resolution"),suggested==null||rs.getString("financial_nature")!=null?null:suggested.nature(),pending,rs.getBoolean("automatic_nature"));
     }
 }

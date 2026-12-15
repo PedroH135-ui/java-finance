@@ -50,6 +50,22 @@ class BankProductsIT {
  BankProductsService.Bill bill(){return products.summary(owner).cards().getFirst().bills().getFirst();}
  String monetary(){return jdbc.queryForObject("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,'' ORDER BY id),'')) FROM posting p WHERE owner_id=?",String.class,owner)+bank.links(owner).getFirst().reportedBalance().toPlainString();}
  void reconcile(){var b=bill();long version=jdbc.queryForObject("SELECT version FROM bank_entry WHERE id=?",Long.class,payment);products.reconcile(owner,b.id(),new BankProductsService.Reconcile(payment,version,b.revision(),true));}
+ @Test void portfolioCountsActiveOnceAndNeverAddsContributionsOrProfitAgain(){
+  var before=monetary();
+  var active=new BankProductsProvider.Position(UUID.randomUUID(),"Caixinha","FIXED_INCOME","RDB",amount("800"),date,amount("16"),null,"ACTIVE");
+  var old=new BankProductsProvider.Position(UUID.randomUUID(),"Antiga","FIXED_INCOME","RDB",amount("500"),date,amount("10"),null,"TOTAL_WITHDRAWAL");
+  when(productProvider.investments(item)).thenReturn(List.of(active,old));
+  read();read();
+  var report=reports.summary(owner,YearMonth.from(date)).portfolio();
+  assertThat(report.current().accounts()).isEqualByComparingTo("1000");
+  assertThat(report.current().invested()).isEqualByComparingTo("800");
+  assertThat(report.current().reportedProfit()).isEqualByComparingTo("16");
+  assertThat(report.current().total()).isEqualByComparingTo("1800");
+  assertThat(report.history()).hasSize(1);
+  when(productProvider.investments(item)).thenThrow(new IllegalStateException());read();
+  assertThat(reports.summary(owner,YearMonth.from(date)).portfolio().current().total()).isNull();
+  assertThat(monetary()).isEqualTo(before);
+ }
  @Test void additionalReadAndCachedQueriesDoNotChangeFinancialTotalsOrCallProviderOnGet(){
   String before=monetary();read();var view=products.summary(owner);assertThat(view.cards()).hasSize(1);assertThat(view.positions()).hasSize(1);
   assertThat(view.positions().getFirst().balance()).isEqualByComparingTo("2500");assertThat(view.positions().getFirst().profit()).isNull();assertThat(bill().reconciled()).isFalse();

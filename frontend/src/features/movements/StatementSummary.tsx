@@ -209,7 +209,7 @@ function Analysis({
           </Box>
           <Typography variant="body2" color="text.secondary">
             O resultado considera valores efetivados. Previsões, registros ocultos, transferências próprias e
-            investimentos confirmados ficam fora. Faturas conciliadas contam uma vez, pelas compras.
+            investimentos reconhecidos ficam fora. Faturas conciliadas contam uma vez, pelas compras.
           </Typography>
           {current && (
             <>

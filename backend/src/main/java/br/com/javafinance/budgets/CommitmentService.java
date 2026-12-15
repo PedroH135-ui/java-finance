@@ -76,7 +76,7 @@ public class CommitmentService {
                 WHERE e.direction='DEBIT' AND e.provider_status='POSTED'
                     AND NOT e.hidden AND e.state NOT IN ('IGNORED','CHANGED') AND e.transfer_id IS NULL
                     AND NOT EXISTS (
-                        SELECT 1 FROM valid_financial_nature n
+                        SELECT 1 FROM effective_financial_nature n
                         WHERE n.owner_id=e.owner_id AND n.entry_id=e.id AND n.nature<>'ORDINARY'
                     )
             ), resolved AS (
@@ -116,7 +116,7 @@ public class CommitmentService {
               SELECT l.account_id, lower(regexp_replace(trim(e.description),'[[:space:]]+',' ','g')) AS description,
                      e.amount,e.date,date_trunc('month',e.date)::date AS month
               FROM bank_entry e JOIN bank_link l ON l.id=e.link_id AND l.owner_id=e.owner_id
-              JOIN consumption_record f ON f.bank_entry_id=e.id AND f.owner_id=e.owner_id
+              JOIN recognized_consumption f ON f.bank_entry_id=e.id AND f.owner_id=e.owner_id
               WHERE e.owner_id=? AND l.active AND NOT f.hidden AND f.kind='EXPENSE' AND f.status='CONFIRMED'
                 AND e.direction='DEBIT' AND e.provider_status='POSTED' AND e.state NOT IN ('IGNORED','CHANGED')
                 AND e.date BETWEEN ? AND ?

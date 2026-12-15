@@ -81,7 +81,7 @@ public class PlanningFinanceService {
               coalesce(sum(amount) FILTER(WHERE kind='INCOME' AND %s),0) salary,
               coalesce(sum(amount) FILTER(WHERE kind='EXPENSE'),0) consumption,count(*) records,
               count(*) FILTER(WHERE category_id IS NULL) uncategorized
-            FROM consumption_record WHERE owner_id=? AND NOT hidden AND status='CONFIRMED'
+            FROM recognized_consumption WHERE owner_id=? AND NOT hidden AND status='CONFIRMED'
               AND kind IN ('INCOME','EXPENSE') AND competence BETWEEN ? AND ?
             GROUP BY competence ORDER BY competence
             """.formatted(salaryFilter);

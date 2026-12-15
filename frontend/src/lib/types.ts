@@ -16,6 +16,12 @@ export interface Movement {
 export interface Summary {
   month: string; today: string; balance: string | null; balanceComplete?: boolean; unclassifiedBankRecords?: number;
   excludedBankRecords?:number;
+  portfolio?: {
+    current:{accounts:string|null; invested:string|null; total:string|null; reportedProfit:string|null;
+      checkedAt:string|null;partial:boolean;separateManual:boolean};
+    contributions:string;withdrawals:string;net:string;automatic:number;
+    history:{day:string;total:string}[];
+  };
   competence: { income: string; expenses: string; result: string; savingsRate: string | null };
   cashFlow: string; categories: { id: string | null; name: string; total: string }[];
   evolution: { month: string; income: string; expenses: string; records: number }[];
@@ -29,6 +35,6 @@ export interface FinancialRecord extends Omit<Movement, 'externalReference' | 'b
   bankEntryId: string | null; bankLinkId: string | null; bankEntryVersion: number | null;
   bankProviderStatus: string | null; bankState: string | null; hidden: boolean;
     categorySource?: 'AUTO' | 'MANUAL' | 'RULE' | null;
-    financialNature?:string|null;categoryResolution?:string|null;suggestedNature?:string|null;categoryPendingReason?:string|null;
+    automaticNature?:boolean;financialNature?:string|null;categoryResolution?:string|null;suggestedNature?:string|null;categoryPendingReason?:string|null;
 }
 export interface FinancialRecordPage { items: FinancialRecord[]; total: number; page: number; size: number; pages: number }

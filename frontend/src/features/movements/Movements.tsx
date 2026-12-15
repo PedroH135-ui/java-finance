@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useDebounced } from '../../lib/useDebounced';
-import { recordNature, categoryNote } from './recordLabels';
+import { recordNature, categoryNote, isInvestment } from './recordLabels';
 import { CardChargeEditor } from '../banking/CardChargeEditor';
 import type { FinancialRecord } from '../../lib/types';
 import { Add, ChevronLeft, ChevronRight, Tune, Search } from '@mui/icons-material';
@@ -43,6 +43,7 @@ function signedAmount(record: FinancialRecord) {
 }
 
 function amountColor(record: FinancialRecord) {
+  if(isInvestment(record)) return 'primary.main';
   if (record.status !== 'CONFIRMED' || !['INCOME', 'EXPENSE'].includes(record.kind)) return 'text.primary';
   return (record.kind === 'INCOME') !== record.amount.startsWith('-') ? 'success.main' : 'error.main';
 }
@@ -186,7 +187,7 @@ export function Movements() {
                             {m.bankEntryId ? ' · Banco' : ''}
                           </Typography>
                           <Typography variant="caption" display="block">
-                            {m.categoryId
+                            {isInvestment(m) ? null : m.categoryId
                               ? categories.data?.find((c) => c.id === m.categoryId)?.name
                               : ['INCOME', 'EXPENSE'].includes(m.kind)
                                 ? 'Sem categoria'
@@ -249,7 +250,7 @@ export function Movements() {
                       {civilDate(m.operationDate)} · {recordNature(m) ?? kindLabels[m.kind]}
                     </Typography>
                     <Typography variant="caption">
-                      {m.categoryId ? categories.data?.find((c) => c.id === m.categoryId)?.name : 'Sem categoria'}
+                      {isInvestment(m) ? null : m.categoryId ? categories.data?.find((c) => c.id === m.categoryId)?.name : 'Sem categoria'}
                       {categoryNote(m)}
                     </Typography>
                     <Stack
@@ -480,10 +481,10 @@ export function Movements() {
         >
           Todas
         </Button>
-        <Button aria-pressed={kind === 'INCOME'} onClick={() => change({ kind: kind === 'INCOME' ? '' : 'INCOME' })}>
+        <Button aria-pressed={kind === 'INCOME'} onClick={() => change({ kind: kind === 'INCOME' ? '' : 'INCOME', consumption: hidden||kind === 'INCOME'?'':'true' })}>
           Receitas
         </Button>
-        <Button aria-pressed={kind === 'EXPENSE'} onClick={() => change({ kind: kind === 'EXPENSE' ? '' : 'EXPENSE' })}>
+        <Button aria-pressed={kind === 'EXPENSE'} onClick={() => change({ kind: kind === 'EXPENSE' ? '' : 'EXPENSE', consumption: hidden||kind === 'EXPENSE'?'':'true' })}>
           Despesas
         </Button>
         <Button
