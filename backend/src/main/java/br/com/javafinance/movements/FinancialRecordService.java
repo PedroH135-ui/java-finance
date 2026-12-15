@@ -28,30 +28,81 @@ public class FinancialRecordService {
     public Page list(UUID owner,LocalDate from,LocalDate to,UUID account,String category,Movement.Kind kind,
         Movement.Status status,String text,int page,int size,String sort,String direction,String basis,boolean hidden,boolean consumption) {
         String relation=consumption?"consumption_record":"financial_record";
-        Map<String,String> fields=Map.of("operationDate","operation_date","competence","competence","settledDate","settled_date",
-            "dueDate","due_date","amount","amount","description","description");
         if(from==null || to==null || to.isBefore(from) || to.isAfter(from.plusYears(10)) || page<0 || page>10000
-            || size<1 || size>100 || !fields.containsKey(sort) || !Set.of("asc","desc").contains(direction)
+            || size<1 || size>100 || !FIELDS.containsKey(sort) || !Set.of("asc","desc").contains(direction)
             || !Set.of("operationDate","competence","settledDate").contains(basis) || text.length()>200)
             throw ApiException.bad("Filtros inválidos.");
-        var args=new HashMap<String,Object>(); args.put("owner",owner); args.put("from",from); args.put("to",to);
+        var args=new HashMap<String,Object>();
+        String where=filters(owner,from,to,account,category,kind,status,text,basis,hidden,relation,args);
+        long total=jdbc.queryForObject("SELECT count(*) FROM "+relation+" WHERE "+where,args,Long.class);
+        args.put("limit",size); args.put("offset",page*size);
+        var rules=natures.rules();
+        var rows=jdbc.query("SELECT f.*,COALESCE(b.category_source,x.category_source) category_source,COALESCE(b.category_auto_resolution,x.category_auto_resolution) category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature FROM (SELECT * FROM "+relation+" WHERE "+where+" ORDER BY "+FIELDS.get(sort)+" "+direction+",id LIMIT :limit OFFSET :offset) f LEFT JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN bank_card_charge x ON x.id=f.id AND x.owner_id=f.owner_id AND f.source='CARD' LEFT JOIN valid_financial_nature n ON n.entry_id=f.bank_entry_id AND n.owner_id=f.owner_id ORDER BY f."+FIELDS.get(sort)+" "+direction+",f.id",args,
+            (rs,n)->map(rs,rules));
+        return new Page(rows,total,page,size,(total+size-1)/size);
+    }
+
+    private static final Map<String,String> FIELDS=Map.of("operationDate","operation_date","competence","competence","settledDate","settled_date",
+            "dueDate","due_date","amount","amount","description","description");
+
+    private String filters(UUID owner, LocalDate from, LocalDate to, UUID account, String category,
+                           Movement.Kind kind, Movement.Status status, String text, String basis,
+                           boolean hidden, String relation, Map<String,Object> args) {
+        args.put("owner",owner);
         args.put("hidden",hidden);
-        String where="owner_id=:owner AND hidden=:hidden AND "+fields.get(basis)+" BETWEEN :from AND :to";
+        String where="owner_id=:owner AND hidden=:hidden AND "+FIELDS.get(basis)+" IS NOT NULL";
+        if(from!=null) {
+            args.put("from",from);
+            args.put("to",to);
+            where+=" AND "+FIELDS.get(basis)+" BETWEEN :from AND :to";
+        }
         if(account!=null) { where+=" AND (account_id=:account OR destination_id=:account)"; args.put("account",account); }
         if(category!=null && !category.isBlank()) {
-            if(category.equals("uncategorized")) where+=" AND category_id IS NULL AND kind IN ('INCOME','EXPENSE')"+(consumption?"":" AND EXISTS(SELECT 1 FROM consumption_record cr WHERE cr.id="+relation+".id AND cr.owner_id="+relation+".owner_id)");
+            if(category.equals("uncategorized")) where+=" AND category_id IS NULL AND kind IN ('INCOME','EXPENSE')"+(relation.equals("consumption_record")?"":" AND EXISTS(SELECT 1 FROM consumption_record cr WHERE cr.id="+relation+".id AND cr.owner_id="+relation+".owner_id)");
             else { try { args.put("category",UUID.fromString(category)); } catch(IllegalArgumentException ex) { throw ApiException.bad("Categoria inválida."); }
                 where+=" AND category_id=:category"; }
         }
         if(kind!=null) { where+=" AND kind=:kind"; args.put("kind",kind.name()); }
         if(status!=null) { where+=" AND status=:status"; args.put("status",status.name()); }
         if(!text.isBlank()) { where+=" AND position(lower(:text) in lower(description))>0"; args.put("text",text.strip()); }
-        long total=jdbc.queryForObject("SELECT count(*) FROM "+relation+" WHERE "+where,args,Long.class);
-        args.put("limit",size); args.put("offset",page*size);
-        var rules=natures.rules();
-        var rows=jdbc.query("SELECT f.*,COALESCE(b.category_source,x.category_source) category_source,COALESCE(b.category_auto_resolution,x.category_auto_resolution) category_auto_resolution,b.direction bank_direction,b.counterparty_type,b.category_auto_blocked,n.nature financial_nature FROM (SELECT * FROM "+relation+" WHERE "+where+" ORDER BY "+fields.get(sort)+" "+direction+",id LIMIT :limit OFFSET :offset) f LEFT JOIN bank_entry b ON b.id=f.bank_entry_id AND b.owner_id=f.owner_id LEFT JOIN bank_card_charge x ON x.id=f.id AND x.owner_id=f.owner_id AND f.source='CARD' LEFT JOIN valid_financial_nature n ON n.entry_id=f.bank_entry_id AND n.owner_id=f.owner_id ORDER BY f."+fields.get(sort)+" "+direction+",f.id",args,
-            (rs,n)->map(rs,rules));
-        return new Page(rows,total,page,size,(total+size-1)/size);
+        return where;
+    }
+
+    public record Period(String month,BigDecimal income,BigDecimal expenses,BigDecimal result,long count) {}
+    public record History(Period totals,List<Period> months) {}
+
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public History periods(UUID owner,LocalDate from,LocalDate to,UUID account,String category,Movement.Kind kind,
+                           Movement.Status status,String text,String basis,boolean hidden,boolean consumption) {
+        if ((from==null)!=(to==null) || (from!=null && (to.isBefore(from) || to.isAfter(from.plusYears(1))))
+                || !Set.of("operationDate","competence","settledDate").contains(basis) || text.length()>200)
+            throw ApiException.bad("Período ou filtro inválido.");
+        var args=new HashMap<String,Object>();
+        var relation=consumption?"consumption_record":"financial_record";
+        var entries=filters(owner,from,to,account,category,kind,status,text,basis,hidden,relation,args);
+        var eligible=filters(owner,from,to,account,category,kind,status,text,basis,hidden,"consumption_record",args);
+        // A reconciled card can have several charges in place of one bank payment.
+        // Keep statement counts independent of recognized consumption and include months with only transfers.
+        String sql="""
+            WITH activity AS (
+              SELECT %1$s AS day, 1 AS records, 0 AS income, 0 AS expenses FROM %2$s WHERE %3$s
+              UNION ALL
+              SELECT %1$s, 0, CASE WHEN kind='INCOME' THEN amount ELSE 0 END,
+                     CASE WHEN kind='EXPENSE' THEN amount ELSE 0 END
+              FROM consumption_record WHERE %4$s AND NOT hidden AND status='CONFIRMED' AND kind IN ('INCOME','EXPENSE')
+            )
+            SELECT to_char(date_trunc('month',day),'YYYY-MM') AS month,
+                   coalesce(sum(income),0) AS income, coalesce(sum(expenses),0) AS expenses,
+                   coalesce(sum(records),0) AS records
+            FROM activity GROUP BY GROUPING SETS ((date_trunc('month',day)),())
+            ORDER BY month DESC NULLS FIRST
+            """.formatted(FIELDS.get(basis),relation,entries,eligible);
+        var rows=jdbc.query(sql,args,(rs,n)->{
+            var income=rs.getBigDecimal("income").setScale(2);
+            var expenses=rs.getBigDecimal("expenses").setScale(2);
+            return new Period(rs.getString("month"),income,expenses,income.subtract(expenses),rs.getLong("records"));
+        });
+        return new History(rows.getFirst(),rows.subList(1,rows.size()));
     }
 
     public Record entry(UUID owner,UUID id){

@@ -14,6 +14,10 @@ async function mockApi(page: Page, state: State) {
       { id: 'bank-b', name: 'Nubank de teste', institution: 'Nubank', kind: 'CHECKING', currency: 'BRL', openingDate: '2026-10-14', balance: state === 'missing-balance' ? null : '950.25', balanceSource: 'BANK', bankLinkId: 'bank-link-b', bankReadActive: state !== 'disabled', bankUpdatedAt: '2026-11-12T01:23:39Z', bankCheckedAt: '2026-11-12T17:52:13Z', archived: false, version: 0 },
     ];
     else if (path === '/api/categories') body = [];
+    else if(path==='/api/movements/feed/periods') body={totals:{income:'0.00',expenses:'0.00',result:'0.00',count:0},months:[]};
+    else if(path==='/api/banking/category-automation') body={enabled:false,available:false};
+    else if(path==='/api/goals/finances') body={monthlyResult:null};
+    else if(path.endsWith('/nature')) body={confirmedNature:null,suggestion:null,changed:false};
     else if (path === '/api/movements/feed') {
       if (state === 'entries-error') { await route.fulfill({ status: 503, json: { message: 'Falha simulada' } }); return; }
       const currentPage = Number(url.searchParams.get('page') ?? '0');
@@ -49,7 +53,7 @@ for (const state of ['ready', 'missing-balance', 'disabled'] as const) {
     }
     if (state === 'ready') {
       await bank.getByRole('link', { name: 'Ver movimentações', exact: true }).click();
-      await expect(page.getByRole('tab', { name: 'Todas as movimentações', exact: true })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('button', { name: 'Todas', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('table', { name: 'Movimentações', exact: true }).getByText('Registro bancário fictício 0', { exact: true })).toBeVisible();
       expect(requests.some(request => request.includes('/movements/feed?') && request.includes('account=bank-b'))).toBe(true);
     }
@@ -63,7 +67,7 @@ for (const state of ['ready', 'empty', 'entries-error'] as const) {
     const requests = await mockApi(page, state);
     await page.goto('/#/movements?month=2026-11');
     await expect(page.getByRole('tab', { name: 'Aguardando revisão', exact: true })).toHaveCount(0);
-    await expect(page.getByText(/Registros efetivados do banco entram automaticamente/)).toBeVisible();
+    await expect(page.getByText('Receitas e despesas efetivadas')).toBeVisible();
     if (state === 'ready') {
       const table = page.getByRole('table', { name: 'Movimentações', exact: true });
       await expect(table.getByText('Registro bancário fictício 0', { exact: true })).toBeVisible();
@@ -79,6 +83,6 @@ for (const state of ['ready', 'empty', 'entries-error'] as const) {
     } else if (state === 'empty') await expect(page.getByText('Nenhuma movimentação neste período', { exact: true })).toBeVisible();
     else await expect(page.getByText('Falha simulada', { exact: true })).toBeVisible();
     expect(requests.every(request => request.startsWith('GET '))).toBe(true);
-    expect(requests.some(request => /banking|\/import|\/confirm/.test(request))).toBe(false);
+    expect(requests.filter(request => request !== 'GET /api/banking/category-automation').some(request => /banking|\/import|\/confirm/.test(request))).toBe(false);
   });
 }

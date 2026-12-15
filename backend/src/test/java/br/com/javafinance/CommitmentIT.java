@@ -184,6 +184,36 @@ class CommitmentIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner)).isEqualTo(postings);
     }
 
+    @Test void statementAggregatesAllPagesAndAppliesAccountVisibilityAndDateFilters() throws Exception {
+        var owner=createUser();
+        var external=UUID.randomUUID();
+        var day=LocalDate.now(clock);
+        var account=bind(owner,external,day);
+        var entries=new java.util.ArrayList<BankProvider.RemoteEntry>();
+        for(int i=0;i<22;i++) {
+            entries.add(new BankProvider.RemoteEntry("expense-"+i,"Mercado",new BigDecimal("10.25"),day,"DEBIT","POSTED"));
+        }
+        entries.add(new BankProvider.RemoteEntry("income","Trabalho",new BigDecimal("300.00"),day,"CREDIT","POSTED"));
+        entries.add(new BankProvider.RemoteEntry("pending","Pendente",new BigDecimal("80.00"),day,"DEBIT","PENDING"));
+        sync(owner,external,day,entries.toArray(BankProvider.RemoteEntry[]::new));
+        jdbc.update("UPDATE bank_entry SET hidden=true WHERE owner_id=? AND external_id='expense-0'",owner);
+        jdbc.update("UPDATE bank_entry SET date=? WHERE owner_id=? AND external_id='expense-1'",day.minusMonths(1),owner);
+        var principal=user(new UserPrincipal(owner,"",0));
+        String path="/api/movements/feed/periods";
+        mvc.perform(get(path).with(principal)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totals.income").value("300.00"))
+            .andExpect(jsonPath("$.totals.expenses").value("215.25"))
+            .andExpect(jsonPath("$.totals.result").value("84.75"))
+            .andExpect(jsonPath("$.months[0].expenses").value("205.00"))
+            .andExpect(jsonPath("$.months[1].expenses").value("10.25"));
+        mvc.perform(get(path).with(principal).param("text","mercado").param("account",account.toString())
+            .param("from",day.toString()).param("to",day.toString()))
+            .andExpect(jsonPath("$.totals.result").value("-205.00"));
+        mvc.perform(get(path).with(user(new UserPrincipal(createUser(),"",0))))
+            .andExpect(jsonPath("$.totals.count").value(0)).andExpect(jsonPath("$.months").isEmpty());
+        mvc.perform(get(path).with(principal).param("basis","invalid")).andExpect(status().isBadRequest());
+    }
+
     @Test void overlappingPredictionsAndRepeatedChargesStayInReviewAndHiddenEntriesNeverMatch() {
         var owner = createUser();
         var external = UUID.randomUUID();
