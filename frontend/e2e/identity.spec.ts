@@ -25,6 +25,15 @@ test('login local, painel e navegação com um perfil fictício', async ({ page,
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+    if (label !== 'login') {
+      // Recharts applies the new width asynchronously through ResizeObserver.
+      await page.waitForFunction(() => {
+        const container = document.querySelector('.recharts-responsive-container');
+        const chart = container?.querySelector('.recharts-surface');
+        return !!container && !!chart && container.clientWidth > 0 &&
+          Math.abs(chart.getBoundingClientRect().width - container.clientWidth) <= 1;
+      }, undefined, { timeout: 3000 });
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     await page.screenshot({ path: info.outputPath(label + '-' + width + '.png'), animations: 'disabled' });
   };
