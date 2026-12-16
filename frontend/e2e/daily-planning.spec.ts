@@ -9,7 +9,7 @@ test('Hoje mostra vencidos e permite simular um gasto adicional',async({page})=>
       '/api/auth/csrf':{headerName:'X-Test-CSRF',token:'fixture'},
       '/api/auth/me':{id:'demo',name:'Perfil fictício',email:'demo@example.test'},
       '/api/reports/summary':{today:'2026-11-26',balance:'1000.00',accountCount:1,competence:{income:'0',expenses:'0',result:'0',savingsRate:null},cashFlow:'0',categories:[],evolution:[],upcoming:[]},
-      '/api/accounts':[], '/api/budgets':{categories:[{categoryId:'delivery',name:'Delivery',remaining:'180',archived:false}]},
+      '/api/categories':[], '/api/movements/feed':{items:[]}, '/api/accounts':[], '/api/budgets':{categories:[{categoryId:'delivery',name:'Delivery',remaining:'180',archived:false}]},
       '/api/goals/finances':{existingGoalContributions:'500',monthlyResult:'620'},
       '/api/budgets/commitments':{items:[{id:'one',dueDate:'2026-11-25',status:'EXPECTED',description:'Internet fictícia',amount:'99'},
         {id:'two',dueDate:'2026-11-26',status:'IDENTIFIED',description:'Conta já paga',amount:'49'}]},

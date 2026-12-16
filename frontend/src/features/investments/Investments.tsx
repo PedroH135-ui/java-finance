@@ -16,7 +16,7 @@ export function Investments(){
  const query=useQuery({queryKey:['investments',month],queryFn:({signal})=>api<Summary>('/investments?month='+encodeURIComponent(month),{signal})});
  function open(p:Position|null){setEditing(p);setName(p?.name??'');setInstitution(p?.institution??'');setInstrument(p?.instrument??'RDB');setValue(p?.reportedValue??'0');setDate(p?.valueDate??today());setError('');}
  async function save(){setBusy(true);setError('');try{await api('/investments'+(editing?'/'+editing.id:''),{method:editing?'PATCH':'POST',body:json({name,institution,instrument,reportedValue:value,valueDate:date,version:editing?.version??0})});await refreshFinances(client);setEditing(undefined);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- return <><PageHeader title="Investimentos" subtitle="Posições informadas e aplicações identificadas, sem movimentar dinheiro." action={<Button variant="contained" onClick={()=>open(null)}>Cadastrar investimento</Button>}/>
+ return <><PageHeader title="Investimentos" action={<Button variant="contained" onClick={()=>open(null)}>Cadastrar investimento</Button>}/>
   <BankInvestmentPositions/>
   <TextField label="Mês dos fluxos de investimento" type="month" value={month} onChange={e=>{if(e.target.value)setParams({month:e.target.value});}} slotProps={{inputLabel:{shrink:true}}} sx={{mb:2}}/>
   <Alert severity="info" sx={{mb:2}}>Posições manuais ficam separadas das posições do banco. Aplicações e resgates claros de RDB e CDB são separados automaticamente. Revise os demais abaixo.</Alert>

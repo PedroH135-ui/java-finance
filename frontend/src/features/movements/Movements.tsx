@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useDebounced } from '../../lib/useDebounced';
-import { recordNature, categoryNote, isInvestment } from './recordLabels';
+import { RecordList } from './RecordList';
 import { CardChargeEditor } from '../banking/CardChargeEditor';
 import type { FinancialRecord } from '../../lib/types';
-import { Add, ChevronLeft, ChevronRight, Tune, Search } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import ChevronLeft from '@mui/icons-material/ChevronLeft';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import Tune from '@mui/icons-material/Tune';
+import Search from '@mui/icons-material/Search';
 import {
   Alert,
   Box,
@@ -15,18 +19,12 @@ import {
   InputAdornment,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from '@mui/material';
 import { api } from '../../lib/api';
 import type { Account, Category, FinancialRecordPage } from '../../lib/types';
-import { civilDate, kindLabels, money, monthBounds, statusLabels, today } from '../../lib/format';
+import { kindLabels, statusLabels, monthBounds, today } from '../../lib/format';
 import { Empty, Failure, Loading } from '../../components/Shared';
 import { MovementForm } from './MovementForm';
 import { MovementDetail } from './MovementDetail';
@@ -35,18 +33,6 @@ import { CategoryAutomationSync } from './CategoryAutomationNotice';
 import { CategoryGroups } from './CategoryGroups';
 import { StatementFilters, advancedKeys } from './StatementFilters';
 import { StatementSummary, MonthHeading, type History } from './StatementSummary';
-
-function signedAmount(record: FinancialRecord) {
-  const amount = money(record.amount);
-  if (record.kind === 'EXPENSE') return record.amount.startsWith('-') ? '+' + amount.slice(1) : '−' + amount;
-  return record.kind === 'INCOME' && !record.amount.startsWith('-') ? '+' + amount : amount;
-}
-
-function amountColor(record: FinancialRecord) {
-  if(isInvestment(record)) return 'primary.main';
-  if (record.status !== 'CONFIRMED' || !['INCOME', 'EXPENSE'].includes(record.kind)) return 'text.primary';
-  return (record.kind === 'INCOME') !== record.amount.startsWith('-') ? 'success.main' : 'error.main';
-}
 
 function monthName(month: string) {
   const label = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
@@ -69,7 +55,9 @@ export function Movements() {
   });
   const current = today().slice(0, 7);
   const selected = params.get('month') ?? current;
-  const month = /^(19[0-9]{2}|20[0-9]{2}|21[0-9]{2}|2200)-(0[1-9]|1[0-2])$/.test(selected) ? selected : current;
+  const month = /^(19[0-9]{2}|20[0-9]{2}|21[0-9]{2}|2200)-(0[1-9]|1[0-2])$/.test(selected)
+    ? selected
+    : current;
   const scope = params.get('scope') === 'all' ? 'all' : params.get('scope') === 'year' ? 'year' : 'month';
   const year = month.slice(0, 4);
   const hidden = params.get('hidden') === 'true';
@@ -122,7 +110,8 @@ export function Movements() {
       if (value) next.set(key, value);
       else next.delete(key);
     }
-    if (Object.keys(values).some((key) => !['page', 'detail', 'entry', 'new'].includes(key))) next.delete('page');
+    if (Object.keys(values).some((key) => !['page', 'detail', 'entry', 'new'].includes(key)))
+      next.delete('page');
     // Apply the URL before the next action can read the previous filters.
     setParams(next, { replace: true, flushSync: true });
   }
@@ -141,7 +130,8 @@ export function Movements() {
   const reset = Object.fromEntries(advancedKeys.map((k) => [k, '']));
   const kind = params.get('kind') ?? '';
   const unclassified = params.get('category') === 'uncategorized';
-  const filtered = !!search || ['kind', 'account', 'category', 'status', 'consumption'].some((k) => params.has(k));
+  const filtered =
+    !!search || ['kind', 'account', 'category', 'status', 'consumption'].some((k) => params.has(k));
   const list = (
     <>
       {cardOnly && (
@@ -158,142 +148,31 @@ export function Movements() {
         <Paper variant="outlined">
           {query.data.items.length === 0 ? (
             <Empty title="Nenhuma movimentação neste período">
-              Ajuste os filtros. Registros bancários recebidos aparecem aqui automaticamente. Para restaurar um
-              registro, selecione Ocultas em Filtros.
+              Revise os filtros ou escolha Ocultas para restaurar registros.
             </Empty>
           ) : (
-            <>
-              <TableContainer sx={{ display: { xs: 'none', md: 'block' } }}>
-                <Table aria-label="Movimentações">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Descrição / conta</TableCell>
-                      <TableCell>Operação</TableCell>
-                      <TableCell>Natureza</TableCell>
-                      <TableCell>Situação</TableCell>
-                      <TableCell align="right">Valor</TableCell>
-                      <TableCell>Detalhes</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {query.data.items.map((m) => (
-                      <TableRow key={m.id} hover>
-                        <TableCell sx={{ maxWidth: 260, overflowWrap: 'anywhere' }}>
-                          <Typography fontWeight={600} variant="body2">
-                            {m.description}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {accounts.data?.find((a) => a.id === m.accountId)?.name}
-                            {m.bankEntryId ? ' · Banco' : ''}
-                          </Typography>
-                          <Typography variant="caption" display="block">
-                            {isInvestment(m) ? null : m.categoryId
-                              ? categories.data?.find((c) => c.id === m.categoryId)?.name
-                              : ['INCOME', 'EXPENSE'].includes(m.kind)
-                                ? 'Sem categoria'
-                                : ''}
-                            {categoryNote(m)}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>{civilDate(m.operationDate)}</TableCell>
-                        <TableCell>{recordNature(m) ?? kindLabels[m.kind]}</TableCell>
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={
-                              m.status === 'CANCELLED'
-                                ? 'Cancelado nos relatórios'
-                                : m.bankProviderStatus
-                                  ? m.bankProviderStatus === 'POSTED'
-                                    ? 'Efetivado no banco'
-                                    : 'Pendente no banco'
-                                  : statusLabels[m.status]
-                            }
-                            color={
-                              m.status === 'CONFIRMED' ? 'success' : m.status === 'PLANNED' ? 'warning' : 'default'
-                            }
-                          />
-                        </TableCell>
-                        <TableCell align="right" className="money" sx={{ color: amountColor(m) }}>
-                          {signedAmount(m)}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            onClick={() =>
-                              m.source === 'CARD'
-                                ? setCardDetail(m.id)
-                                : m.bankEntryId
-                                  ? setBankDetail(m)
-                                  : change({ detail: m.id })
-                            }
-                            aria-label={'Detalhes de ' + m.description}
-                          >
-                            Ver
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-              <Stack
-                sx={{ display: { md: 'none' } }}
-                divider={<Box sx={{ borderBottom: 1, borderColor: 'divider' }} />}
-              >
-                {query.data.items.map((m) => (
-                  <Box key={m.id} p={2}>
-                    <Typography fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>
-                      {m.description}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {civilDate(m.operationDate)} · {recordNature(m) ?? kindLabels[m.kind]}
-                    </Typography>
-                    <Typography variant="caption">
-                      {isInvestment(m) ? null : m.categoryId ? categories.data?.find((c) => c.id === m.categoryId)?.name : 'Sem categoria'}
-                      {categoryNote(m)}
-                    </Typography>
-                    <Stack
-                      direction="row"
-                      justifyContent="space-between"
-                      alignItems="center"
-                      flexWrap="wrap"
-                      gap={1}
-                      mt={1}
-                    >
-                      <Typography className="money" fontWeight={650} color={amountColor(m)}>
-                        {signedAmount(m)}
-                      </Typography>
-                      <Chip
-                        size="small"
-                        label={
-                          m.status === 'CANCELLED'
-                            ? 'Cancelado nos relatórios'
-                            : m.bankProviderStatus
-                              ? m.bankProviderStatus === 'POSTED'
-                                ? 'Efetivado no banco'
-                                : 'Pendente no banco'
-                              : statusLabels[m.status]
-                        }
-                      />
-                      <Button
-                        onClick={() =>
-                          m.source === 'CARD'
-                            ? setCardDetail(m.id)
-                            : m.bankEntryId
-                              ? setBankDetail(m)
-                              : change({ detail: m.id })
-                        }
-                      >
-                        Detalhes
-                      </Button>
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            </>
+            <RecordList
+              items={query.data.items}
+              categories={categories.data}
+              accounts={accounts.data}
+              group={!params.get('sort') || params.get('sort') === 'operationDate'}
+              open={(m) =>
+                m.source === 'CARD'
+                  ? setCardDetail(m.id)
+                  : m.bankEntryId
+                    ? setBankDetail(m)
+                    : change({ detail: m.id })
+              }
+            />
           )}
-          <Stack direction="row" justifyContent="space-between" alignItems="center" p={2} gap={1} flexWrap="wrap">
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            p={2}
+            gap={1}
+            flexWrap="wrap"
+          >
             <Typography variant="body2" color="text.secondary">
               {query.data.total} registro(s) · Página {page + 1} de {Math.max(query.data.pages, 1)}
             </Typography>
@@ -301,7 +180,10 @@ export function Movements() {
               <Button disabled={page === 0} onClick={() => change({ page: String(page - 1) })}>
                 Anterior
               </Button>
-              <Button disabled={page + 1 >= query.data.pages} onClick={() => change({ page: String(page + 1) })}>
+              <Button
+                disabled={page + 1 >= query.data.pages}
+                onClick={() => change({ page: String(page + 1) })}
+              >
                 Próxima
               </Button>
             </Stack>
@@ -313,9 +195,16 @@ export function Movements() {
   return (
     <>
       <CategoryAutomationSync />
-      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} mb={2} flexWrap="wrap">
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        gap={1}
+        mb={2}
+        flexWrap="wrap"
+      >
         <Typography component="h1" variant="h4" sx={{ fontSize: { xs: '1.4rem', sm: '1.85rem' } }}>
-          Movimentações
+          Extrato
         </Typography>
         <Button
           variant="contained"
@@ -329,7 +218,14 @@ export function Movements() {
           </Box>
         </Button>
       </Stack>
-      <Stack direction="row" gap={0.5} alignItems="center" justifyContent="space-between" flexWrap="wrap" mb={1.5}>
+      <Stack
+        direction="row"
+        gap={0.5}
+        alignItems="center"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        mb={1.5}
+      >
         <Stack direction="row" alignItems="center" gap={0.5}>
           {scope === 'all' ? (
             <Typography variant="h6">Todo o histórico</Typography>
@@ -374,7 +270,7 @@ export function Movements() {
           gap={0.5}
           sx={{
             '& button': { minWidth: 0, px: { xs: 1, sm: 1.5 } },
-            '& button[aria-pressed=true]': { bgcolor: '#e4edff', color: 'primary.dark' },
+            '& button[aria-pressed=true]': { bgcolor: 'primary.light', color: 'primary.dark' },
           }}
         >
           {scope !== 'month' && <Button onClick={() => choosePeriod(month)}>Mês</Button>}
@@ -443,7 +339,7 @@ export function Movements() {
         <Button
           variant="outlined"
           startIcon={<Tune />}
-          sx={{ flexShrink: 0, bgcolor: 'white' }}
+          sx={{ flexShrink: 0, bgcolor: 'background.paper' }}
           onClick={() => setFiltersOpen(true)}
         >
           Filtros{active.length > 0 ? ' (' + active.length + ')' : ''}
@@ -465,7 +361,7 @@ export function Movements() {
         mb={1.5}
         sx={{
           '& button': { minWidth: 0, px: 1, fontSize: { xs: 12, sm: 14 } },
-          '& button[aria-pressed=true]': { bgcolor: '#e4edff', color: 'primary.dark' },
+          '& button[aria-pressed=true]': { bgcolor: 'primary.light', color: 'primary.dark' },
         }}
       >
         <Button
@@ -480,12 +376,6 @@ export function Movements() {
           }
         >
           Todas
-        </Button>
-        <Button aria-pressed={kind === 'INCOME'} onClick={() => change({ kind: kind === 'INCOME' ? '' : 'INCOME', consumption: hidden||kind === 'INCOME'?'':'true' })}>
-          Receitas
-        </Button>
-        <Button aria-pressed={kind === 'EXPENSE'} onClick={() => change({ kind: kind === 'EXPENSE' ? '' : 'EXPENSE', consumption: hidden||kind === 'EXPENSE'?'':'true' })}>
-          Despesas
         </Button>
         <Button
           aria-label="Mostrar sem categoria"
@@ -573,7 +463,9 @@ export function Movements() {
         />
       )}
       {cardDetail && <CardChargeEditor id={cardDetail} onClose={() => setCardDetail(null)} />}
-      {params.get('detail') && <MovementDetail id={params.get('detail')!} onClose={() => change({ detail: '' })} />}
+      {params.get('detail') && (
+        <MovementDetail id={params.get('detail')!} onClose={() => change({ detail: '' })} />
+      )}
     </>
   );
 }

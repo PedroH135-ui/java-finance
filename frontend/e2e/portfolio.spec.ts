@@ -48,7 +48,9 @@ test('Caixinha separa saldo, aportes e rendimento e permite corrigir a natureza'
     await page.screenshot({path:info.outputPath('portfolio-'+width+'.png'),animations:'disabled'});
   }
   await panel.getByText('Evolução do patrimônio').click();
-  await expect(panel.getByText('R$ 2.800,00')).toBeVisible();
+  const history=page.getByRole('dialog',{name:'Evolução do patrimônio'});
+  await expect(history.getByText('R$ 2.800,00')).toBeVisible();
+  await history.getByRole('button',{name:'Fechar'}).click();
   await panel.getByRole('link',{name:'Ver investimentos'}).click();
   await page.getByRole('link',{name:'Conferir ou corrigir'}).click();
   const dialog=page.getByRole('dialog',{name:'Registro bancário'});

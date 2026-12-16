@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownward, ArrowUpward, Balance, ExpandMore, ChevronRight } from '@mui/icons-material';
+import ArrowDownward from '@mui/icons-material/ArrowDownward';
+import ArrowUpward from '@mui/icons-material/ArrowUpward';
+import Balance from '@mui/icons-material/Balance';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import ChevronRight from '@mui/icons-material/ChevronRight';
 import {
   Box,
   Button,
@@ -75,7 +79,7 @@ export function StatementSummary({
     },
   ];
   return (
-    <Paper variant="outlined" sx={{ mb: 2, overflow: 'hidden' }}>
+    <Paper variant="outlined" sx={{ mb: 1.25, overflow: 'hidden' }}>
       <Box
         aria-live="polite"
         sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2,minmax(0,1fr))', sm: 'repeat(3,minmax(0,1fr))' } }}
@@ -89,13 +93,13 @@ export function StatementSummary({
             aria-label={m.name + ' ' + money(m.value) + ' / ' + (m.kind ? 'Filtrar extrato' : 'Ver todas as naturezas')}
             sx={{
               border: 0,
-              background: m.kind ? 'white' : '#f1f6ff',
+              bgcolor: m.kind ? 'background.paper' : 'primary.light',
               cursor: 'pointer',
               textAlign: 'left',
               minWidth: 0,
               gridColumn: !m.kind ? { xs: '1 / -1', sm: 'auto' } : 'auto',
-              p: { xs: 1.5, sm: 2.25 },
-              '&:hover': { bgcolor: '#eaf1ff' },
+              p: { xs: 1.25, sm: 1.75 },
+              '&:hover': { bgcolor: 'primary.light' },
               '&:focus-visible': { outlineOffset: -3 },
               display: 'flex',
               alignItems: !m.kind ? { xs: 'center', sm: 'start' } : 'start',
