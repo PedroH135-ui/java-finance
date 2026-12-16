@@ -20,9 +20,13 @@ async function setup(page:Page,method='HISTORY',conflict=false) {
     else if(path==='/api/auth/csrf')body={headerName:'X-CSRF-TOKEN',token:'synthetic-csrf'};
     else if(path==='/api/accounts')body=[{id:'account-a',name:'Banco A fictício',kind:'CHECKING',balance:'950.00',balanceSource:'BANK'}];
     else if(path==='/api/categories')body=[{id:'food',name:'Alimentação',kind:'EXPENSE',archived:false},{id:'other',name:'Outros gastos',kind:'EXPENSE',archived:false}];
+    else if(path==='/api/movements/feed/periods') body={totals:{income:'0.00',expenses:'0.00',result:'0.00',count:0},months:[]};
+    else if(path==='/api/banking/category-automation') body={enabled:false,available:false};
+    else if(path==='/api/goals/finances') body={monthlyResult:null};
+    else if(path.endsWith('/nature')) body={confirmedNature:null,suggestion:null,changed:false};
     else if(path==='/api/movements/feed')body={items:[{id:'entry-a',description:'Mercado Alfa fictício',amount:'50.00',kind:paired?'TRANSFER':'EXPENSE',status:'CONFIRMED',source:'BANK',accountId:'account-a',categoryId,
       operationDate:'2026-11-11',competence:'2026-11-01',bankEntryId:'entry-a',bankLinkId:'link-a',bankEntryVersion:version,bankProviderStatus:'POSTED',bankState:'REVIEW',hidden:false}],total:1,pages:1,page:0,size:20};
-    else if(path==='/api/banking/entries/entry-a/assistance')body={entryVersion:version,currentCategoryId:categoryId,canCategorize:!paired,unavailableReason:paired?'Identificado como transferência.':'',
+    else if(path==='/api/banking/entries/entry-a/assistance')body={categoryState:{source:null,method:null,confidence:null,automaticBlocked:false,automaticEnabled:false},entryVersion:version,currentCategoryId:categoryId,canCategorize:!paired,unavailableReason:paired?'Identificado como transferência.':'',
       categorySuggestion:{categoryId:method==='UNAVAILABLE'?null:'food',method:method==='UNAVAILABLE'?'NONE':method==='CLOUD'?'LLM':method,provider:method==='CLOUD'?'groq':'ollama',confidence:method==='HISTORY'?'HIGH':'LOW',reason:'Sugestão baseada em classificações anteriores semelhantes deste perfil.',evidenceCount:3,modelUsed:method!=='HISTORY'},
       transferCandidates:paired?[]:[{id:'peer-b',accountName:'Banco B fictício',description:'Entrada em outra conta',amount:'50.00',date:'2026-11-12',version:0},{id:'peer-c',accountName:'Banco C fictício',description:'Outro par possível',amount:'50.00',date:'2026-11-11',version:0}],
       transfer:paired?{id:'transfer-test',peerId:'peer-b',version:0,valid:true}:null};

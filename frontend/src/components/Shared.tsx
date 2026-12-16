@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Paper, Stack, TextField, Typography } from '@mui/material';
 import { NumericFormat } from 'react-number-format';
 import { useBlocker } from 'react-router-dom';
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={2} mb={3}>
-    <Box><Typography variant="h4" component="h1">{title}</Typography><Typography color="text.secondary" mt={0.5}>{subtitle}</Typography></Box>{action}
+    <Box><Typography variant="h4" component="h1">{title}</Typography>{subtitle&&<Typography color="text.secondary" mt={0.5}>{subtitle}</Typography>}</Box>{action}
   </Stack>;
 }
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {

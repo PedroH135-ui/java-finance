@@ -59,8 +59,8 @@ class OrganizationIT {
   UUID apply=entry("Aplicação automática em RDB","300","DEBIT"),redeem=entry("Resgate RDB","50","CREDIT"),card=entry("Pagamento de fatura","200","DEBIT");
   entry("Mercado fictício","100","DEBIT");entry("Salário fictício","2000","CREDIT");var before=money();var month=YearMonth.from(date);
   assertThat(natures.status(owner,apply).suggestion().instrument()).isEqualTo("RDB");
-  assertThat(investments.summary(owner).suggestions()).hasSize(2);
-  assertThat(reports.summary(owner,month).competence().expenses()).isEqualByComparingTo("600");
+  assertThat(investments.summary(owner).suggestions()).isEmpty();
+  assertThat(reports.summary(owner,month).competence().expenses()).isEqualByComparingTo("300");
   assertThatThrownBy(()->natures.confirm(owner,apply,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,false))).isInstanceOf(ApiException.class);
   natures.confirm(owner,apply,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,true));
   natures.confirm(owner,redeem,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_OUT,"RDB",null,true));
@@ -70,6 +70,44 @@ class OrganizationIT {
   assertThat(investments.summary(owner).netContributions()).isEqualByComparingTo("250");assertThat(money()).isEqualTo(before);
   natures.confirm(owner,apply,new FinancialNatureService.Change(1,FinancialNatureService.Nature.ORDINARY,"NONE",null,true));
   assertThat(reports.summary(owner,month).competence().expenses()).isEqualByComparingTo("400");assertThat(money()).isEqualTo(before);
+ }
+ @Test void strictBankRulesExcludeInvestmentsButPreserveUncertainAndManualRecords() throws Exception {
+  var apply=entry("Aplicação RDB","1000","DEBIT");
+  entry("Resgate RDB","200","CREDIT");entry("Aplicação CDB","30","DEBIT");entry("Resgate de CDB","10","CREDIT");
+  entry("Estorno aplicação RDB","15","DEBIT");entry("PIX Aplicação RDB","23","DEBIT");
+  entry("Aplicação RDB","29","CREDIT");entry("Resgate RDB","7","DEBIT");
+  var manual=entry("Aplicação RDB","40","DEBIT");
+  jdbc.update("UPDATE bank_entry SET category_source='MANUAL',category_auto_blocked=true WHERE id=?",manual);
+  var hidden=entry("Aplicação RDB","50","DEBIT");jdbc.update("UPDATE bank_entry SET hidden=true WHERE id=?",hidden);
+  var pending=entry("Aplicação RDB","80","DEBIT");jdbc.update("UPDATE bank_entry SET provider_status='PENDING' WHERE id=?",pending);
+  var before=money();
+  var month=YearMonth.from(date);var report=reports.summary(owner,month);
+  assertThat(report.competence().income()).isEqualByComparingTo("29");
+  assertThat(report.competence().expenses()).isEqualByComparingTo("85");
+  assertThat(report.portfolio().automatic()).isEqualTo(4);
+  assertThat(report.portfolio().net()).isEqualByComparingTo("820");
+  assertThat(report.portfolio().current().total()).isNull();
+  assertThat(natures.status(owner,apply).automatic()).isTrue();
+  assertThat(investments.summary(owner).totalFlows()).isEqualTo(4);
+  assertThat(budgets.month(owner,month).totals().unbudgetedSpent()).isEqualByComparingTo("85");
+  mvc.perform(get("/api/movements/feed/periods").with(user(new UserPrincipal(owner,"",0))))
+     .andExpect(jsonPath("$.totals.expenses").value("85.00")).andExpect(jsonPath("$.totals.income").value("29.00"));
+  natures.confirm(owner,apply,new FinancialNatureService.Change(0,FinancialNatureService.Nature.ORDINARY,"NONE",null,true));
+  assertThat(reports.summary(owner,month).competence().expenses()).isEqualByComparingTo("1085");
+  assertThat(money()).isEqualTo(before);
+ }
+ @Test void positionLinksRequireMatchingOwnerProductAndConnection(){
+  UUID id=entry("Aplicação RDB","50","DEBIT"),position=UUID.randomUUID();
+  jdbc.update("INSERT INTO bank_investment(id,owner_id,item_id,external_id,name,type,subtype,balance,status,checked_at) VALUES(?,?,?,?,'Viagem','FIXED_INCOME','RDB',500,'ACTIVE',now())",position,owner,item,UUID.randomUUID());
+  assertThat(natures.status(owner,id).bankOptions()).hasSize(1);
+  assertThatThrownBy(()->natures.confirm(owner,id,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"CDB",null,true,position))).isInstanceOf(ApiException.class);
+  assertThatThrownBy(()->natures.confirm(owner,id,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,true,UUID.randomUUID()))).isInstanceOf(ApiException.class);
+  natures.confirm(owner,id,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,true,position));
+  assertThat(investments.summary(owner).flows().getFirst().destination()).isEqualTo("Viagem");
+  assertThat(investments.summary(owner).flows().getFirst().automatic()).isFalse();
+  var next=entry("Aplicação RDB","70","DEBIT");
+  assertThat(natures.status(owner,next).previousDestination()).isEqualTo(position);
+  assertThat(natures.status(owner,next).bankPositionId()).isNull();
  }
  @Test void providerChangesInvalidateNatureAndPositionsStayInformative(){
   UUID apply=entry("Aplicação RDB","300","DEBIT");var before=money();

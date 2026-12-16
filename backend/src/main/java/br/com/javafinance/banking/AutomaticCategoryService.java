@@ -18,7 +18,7 @@ public class AutomaticCategoryService {
         owner_id=? AND provider_status='POSTED' AND NOT hidden AND state<>'IGNORED'
         AND movement_id IS NULL AND transfer_id IS NULL AND NOT category_auto_blocked
         AND category_source IS DISTINCT FROM 'MANUAL'
-        AND NOT EXISTS(SELECT 1 FROM valid_financial_nature n WHERE n.entry_id=bank_entry.id AND n.owner_id=bank_entry.owner_id AND n.nature<>'ORDINARY')
+        AND NOT EXISTS(SELECT 1 FROM effective_financial_nature n WHERE n.entry_id=bank_entry.id AND n.owner_id=bank_entry.owner_id AND n.nature<>'ORDINARY')
         AND (category_id IS NULL OR category_description IS DISTINCT FROM description OR category_direction IS DISTINCT FROM direction)
         """;
     private final AutomaticCategoryScope scope;

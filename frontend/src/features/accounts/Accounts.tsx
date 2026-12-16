@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import { Add, AccountBalanceOutlined, EditOutlined } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import AccountBalanceOutlined from '@mui/icons-material/AccountBalanceOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import { api, ApiError, json } from '../../lib/api';
 import type { Account } from '../../lib/types';
 import { accountKinds, bankDateTime, civilDate, money, today } from '../../lib/format';
@@ -14,7 +16,7 @@ export function Accounts() {
     refetchInterval:query=>query.state.data?.some(account=>account.balanceSource==='BANK')?30000:false});
   const [editing,setEditing]=useState<Account|null|undefined>(undefined),[notice,setNotice]=useState('');
   return <>
-    <PageHeader title="Contas" subtitle="O dinheiro que você tem, organizado por conta." action={<Button variant="contained" startIcon={<Add/>} onClick={()=>setEditing(null)}>Nova conta</Button>}/>
+    <PageHeader title="Contas" action={<Button variant="contained" startIcon={<Add/>} onClick={()=>setEditing(null)}>Nova conta</Button>}/>
     {notice&&<Alert severity="success" onClose={()=>setNotice('')} sx={{mb:2}}>{notice}</Alert>}
     <Alert severity="info" sx={{mb:3}}>Contas vinculadas usam o último saldo informado pelo banco. Contas manuais usam o saldo inicial e os lançamentos efetivados. Registros bancários alimentam os relatórios automaticamente, sem descontar os valores novamente.</Alert>
     {query.isPending?<Loading/>:query.error?<Failure error={query.error} retry={()=>void query.refetch()}/>:query.data.length===0?

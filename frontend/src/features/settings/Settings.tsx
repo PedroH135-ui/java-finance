@@ -13,7 +13,7 @@ export function Settings({profile}:{profile:Profile}) {
   const form=useForm({defaultValues:{name:profile.name}});
   const password=useForm({defaultValues:{currentPassword:'',newPassword:'',confirmation:''}});
   return <>
-    <PageHeader title="Configurações" subtitle="Seu perfil e a segurança do seu espaço."/>
+    <PageHeader title="Configurações"/>
     <CategoryAutomationNotice/>
     <SalaryRules/>
     {error&&<Alert severity="error" sx={{mb:2}}>{error}</Alert>}{notice&&<Alert severity="success" sx={{mb:2}}>{notice}</Alert>}

@@ -38,6 +38,9 @@ public class BankAssistanceService {
         return row.get("movement_id")==null && row.get("transfer_id")==null && !Boolean.TRUE.equals(row.get("hidden"))
             && !"IGNORED".equals(row.get("state")) && "POSTED".equals(row.get("provider_status"));
     }
+    private boolean isInvestment(UUID owner,UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM effective_financial_nature WHERE owner_id=? AND entry_id=? AND nature IN ('INVESTMENT_IN','INVESTMENT_OUT'))",Boolean.class,owner,id));
+    }
     public Assistance assistance(UUID owner,UUID id) {
         return assistance(owner,id,false);
     }
@@ -46,7 +49,7 @@ public class BankAssistanceService {
         return assistance(owner,id,true);
     }
     private Assistance assistance(UUID owner,UUID id,boolean forAutomatic) {
-        var e=entry(owner,id); boolean can=eligible(e); Transfer transfer=null;
+        var e=entry(owner,id); boolean can=eligible(e)&&!isInvestment(owner,id); Transfer transfer=null;
         if(e.get("transfer_id")!=null) {
             var p=jdbc.queryForMap("SELECT p.*,EXISTS(SELECT 1 FROM valid_bank_transfer v WHERE v.id=p.id AND v.owner_id=p.owner_id) valid FROM bank_transfer_pair p WHERE p.id=? AND p.owner_id=?",e.get("transfer_id"),owner);
             UUID peer=(UUID)(id.equals(p.get("debit_entry_id"))?p.get("credit_entry_id"):p.get("debit_entry_id"));
@@ -59,6 +62,7 @@ public class BankAssistanceService {
             WHERE x.owner_id=? AND l.account_id<>? AND x.direction<>? AND x.amount=?
               AND x.date BETWEEN ? AND ? AND x.provider_status='POSTED' AND NOT x.hidden AND x.state<>'IGNORED'
               AND x.movement_id IS NULL AND x.transfer_id IS NULL
+              AND NOT EXISTS(SELECT 1 FROM effective_financial_nature n WHERE n.owner_id=x.owner_id AND n.entry_id=x.id AND n.nature IN ('INVESTMENT_IN','INVESTMENT_OUT'))
             ORDER BY abs(x.date-?::date),a.name,x.id LIMIT 10
             """,(rs,n)->new Peer(rs.getObject("id",UUID.class),rs.getString("account_name"),rs.getString("description"),rs.getBigDecimal("amount"),rs.getObject("date",LocalDate.class),rs.getLong("version")),
             owner,e.get("account_id"),e.get("direction"),e.get("amount"),date(e).minusDays(2),date(e).plusDays(2),date(e)):List.of();
@@ -105,7 +109,7 @@ public class BankAssistanceService {
         var suggestion=forAutomatic?advisor.suggest(owner,kind,request,remembered):advisor.suggest(owner,kind,request);
         return new Assistance(version(e),current,true,"",suggestion,candidates,transfer,categoryState);
     }
-    private Map<UUID,Map<String,Object>> lockEntries(UUID owner,List<UUID> ids) {
+    Map<UUID,Map<String,Object>> lockEntries(UUID owner,List<UUID> ids) {
         var initial=ids.stream().distinct().map(id->entry(owner,id)).toList();
         initial.stream().map(e->(UUID)e.get("link_id")).distinct().sorted().forEach(link->
             jdbc.queryForObject("SELECT id FROM bank_link WHERE id=? AND owner_id=? FOR UPDATE",UUID.class,link,owner));
@@ -118,7 +122,7 @@ public class BankAssistanceService {
     }
     @Transactional public void category(UUID owner,UUID id,CategoryChange input) {
         var e=lockEntries(owner,List.of(id)).get(id);checkVersion(e,input.version());
-        if(!eligible(e))throw ApiException.bad("Este registro não pode ser categorizado agora.");
+        if(!eligible(e)||isInvestment(owner,id))throw ApiException.bad("Este registro não pode ser categorizado agora.");
         if(input.categoryId()!=null) {
             var rows=jdbc.queryForList("SELECT kind,archived FROM category WHERE id=? AND owner_id=? FOR UPDATE",input.categoryId(),owner);
             if(rows.isEmpty())throw ApiException.missing();
@@ -142,7 +146,7 @@ public class BankAssistanceService {
         } else if(!automatic.activeFor(owner))throw ApiException.missing();
         var e=lockEntries(owner,List.of(id)).get(id);
         boolean current=e.get("category_id")!=null && Objects.equals(e.get("category_description"),e.get("description")) && Objects.equals(e.get("category_direction"),e.get("direction"));
-        if(version(e)!=expected || !eligible(e) || current || Boolean.TRUE.equals(e.get("category_auto_blocked")) || "MANUAL".equals(e.get("category_source")))return false;
+        if(version(e)!=expected || !eligible(e) || isInvestment(owner,id) || current || Boolean.TRUE.equals(e.get("category_auto_blocked")) || "MANUAL".equals(e.get("category_source")))return false;
         jdbc.update("UPDATE bank_entry SET category_auto_attempted_at=?,category_auto_resolution='NO_CATEGORY' WHERE id=? AND owner_id=?",java.sql.Timestamp.from(clock.instant()),id,owner);
         // A correction on another record may have committed while the LLM was responding.
         var latestCorrection=jdbc.query("""
@@ -172,7 +176,7 @@ public class BankAssistanceService {
         if(input.peerId()==null || id.equals(input.peerId()))throw ApiException.bad("Escolha outra operação em outra conta própria.");
         var locked=lockEntries(owner,List.of(id,input.peerId())); var a=locked.get(id);var b=locked.get(input.peerId());
         checkVersion(a,input.version());checkVersion(b,input.peerVersion());
-        if(!eligible(a)||!eligible(b)||Objects.equals(a.get("account_id"),b.get("account_id"))||Objects.equals(a.get("direction"),b.get("direction"))
+        if(!eligible(a)||!eligible(b)||isInvestment(owner,id)||isInvestment(owner,input.peerId())||Objects.equals(a.get("account_id"),b.get("account_id"))||Objects.equals(a.get("direction"),b.get("direction"))
             || ((BigDecimal)a.get("amount")).compareTo((BigDecimal)b.get("amount"))!=0 || Math.abs(java.time.temporal.ChronoUnit.DAYS.between(date(a),date(b)))>2)
             throw ApiException.bad("São necessárias operações efetivadas opostas, de mesmo valor, em contas diferentes e até dois dias de diferença.");
         var d="DEBIT".equals(a.get("direction"))?a:b; var c=d==a?b:a; UUID pair=UUID.randomUUID();
