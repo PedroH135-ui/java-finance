@@ -5,7 +5,7 @@ export function pwaBuild(): Plugin {
   return {
     name: 'java-finance-pwa', apply: 'build',
     generateBundle(_options, bundle) {
-      const assets = ['/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', ...Object.keys(bundle).filter(file => file.startsWith('assets/')).map(file => '/' + file)];
+      const assets = ['/offline.html','/icons/icon.svg','/horizon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png', ...Object.keys(bundle).filter(file => file.startsWith('assets/')).map(file => '/' + file)];
       const template = readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
       const hash = createHash('sha256').update(JSON.stringify(assets)).update(template);
       for (const asset of assets.filter(path => !path.startsWith('/assets/'))) hash.update(readFileSync(new URL('../public' + asset, import.meta.url)));

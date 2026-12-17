@@ -18,4 +18,14 @@ public class FinancialRecordController {
         @RequestParam(defaultValue="false") boolean hidden,@RequestParam(defaultValue="false") boolean consumption) {
         return service.list(p.id(),from,to,account,category,kind,status,text,page,size,sort,direction,basis,hidden,consumption);
     }
+
+    @GetMapping("/periods")
+    FinancialRecordService.History periods(@AuthenticationPrincipal UserPrincipal p,
+        @RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to,
+        @RequestParam(required=false) UUID account,@RequestParam(required=false) String category,
+        @RequestParam(required=false) Movement.Kind kind,@RequestParam(required=false) Movement.Status status,
+        @RequestParam(defaultValue="") String text,@RequestParam(defaultValue="operationDate") String basis,
+        @RequestParam(defaultValue="false") boolean hidden,@RequestParam(defaultValue="false") boolean consumption) {
+        return service.periods(p.id(),from,to,account,category,kind,status,text,basis,hidden,consumption);
+    }
 }

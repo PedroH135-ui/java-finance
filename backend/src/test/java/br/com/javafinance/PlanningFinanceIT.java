@@ -84,12 +84,14 @@ class PlanningFinanceIT {
         var c=finances.context(owner);assertThat(c.monthlyExpenses()).isEqualByComparingTo("3200");assertThat(c.monthlyResult()).isEqualByComparingTo("-200");assertThat(c.available()).isZero();
         var assessment=finances.assess(c,new BigDecimal("100"),BigDecimal.ZERO,120);assertThat(assessment.minimumMonths()).isNull();assertThat(assessment.fitsEstimate()).isFalse();assertThat(money()).isEqualTo(before);
     }
-    @Test void onlyConfirmedInvestmentNatureChangesTheSpendingReference(){
+    @Test void clearInvestmentIsExcludedAndManualCorrectionOverridesIt(){
         finances.save(owner,new PlanningFinanceService.Input("3000",null,0));
         entry(month.minusMonths(1),"Salário fictício","3000","CREDIT",salary);entry(month.minusMonths(1),"Consumo fictício","1000","DEBIT",market);
         var investment=entry(month.minusMonths(1),"Aplicação RDB","800","DEBIT",null);
+        assertThat(finances.context(owner).monthlyExpenses()).isEqualByComparingTo("1000");
+        natures.confirm(owner,investment,new FinancialNatureService.Change(0,FinancialNatureService.Nature.ORDINARY,"NONE",null,true));
         assertThat(finances.context(owner).monthlyExpenses()).isEqualByComparingTo("1800");
-        natures.confirm(owner,investment,new FinancialNatureService.Change(0,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,true));
+        natures.confirm(owner,investment,new FinancialNatureService.Change(1,FinancialNatureService.Nature.INVESTMENT_IN,"RDB",null,true));
         assertThat(finances.context(owner).monthlyExpenses()).isEqualByComparingTo("1000");assertThat(finances.context(owner).available()).isEqualByComparingTo("2000");
     }
     @Test void uncategorizedPendingBankExpensesRemainInBudgetAndPlanning(){

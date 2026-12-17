@@ -1,9 +1,11 @@
+import {CategoryMark} from '../../components/CategoryMark';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Paper, Stack, TextField, Typography } from '@mui/material';
-import { ContentCopy, EditOutlined } from '@mui/icons-material';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import { api, json } from '../../lib/api';
 import { refreshFinances } from '../../lib/financialQueries';
 import { money, monthLabel, today } from '../../lib/format';
@@ -14,7 +16,7 @@ export interface BudgetRow {
   categoryId: string; name: string; archived: boolean; essential: boolean; limit: string | null;
   version: number | null; spent: string; planned: string; remaining: string | null; percent: string | null;
 }
-interface BudgetMonth {
+export interface BudgetMonth {
   month: string; categories: BudgetRow[];
   totals: { limit: string; spent: string; planned: string; remaining: string; unbudgetedSpent: string; unbudgetedPlanned: string; configured: number };
 }
@@ -44,14 +46,14 @@ export function Budgets() {
     finally { setBusy(false); }
   }
   return <>
-    <PageHeader title="Orçamentos" subtitle="Planeje seus limites e acompanhe as despesas do mês de competência."
+    <PageHeader title="Orçamentos"
       action={<Button variant="outlined" startIcon={<ContentCopy/>} disabled={!validMonth || month === '1900-01' || query.isPending || !!query.error} onClick={() => { setError(''); setCopying(true); }}>Copiar mês anterior</Button>}/>
     <TextField label="Mês do orçamento" type="month" value={month} onChange={e => { if (e.target.value) { setParams({ month: e.target.value }); setMessage(''); setError(''); } }}
       slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: '1900-01', max: '2200-12' } }} sx={{ width: { xs: '100%', sm: 240 }, mb: 3 }}/>
     <UpcomingCommitments/>
     {!validMonth ? <Alert severity="warning">Selecione um mês válido entre 1900 e 2200.</Alert> : query.isPending ? <Loading/> : query.error ? <Failure error={query.error} retry={() => void query.refetch()}/> : query.data && <>
       {message && <Alert severity="info" sx={{ mb: 2 }}>{message}</Alert>}
-      <Alert severity="info" sx={{ mb: 3 }}>Limites não reservam dinheiro nem alteram o saldo. Gastos são despesas efetivadas; previstos aparecem separadamente e cancelados não entram no cálculo.</Alert>
+      <Typography variant="body2" color="text.secondary" mb={2}>Só despesas efetivadas usam o limite. Definir um limite não reserva dinheiro.</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2,minmax(0,1fr))', xl: 'repeat(4,minmax(0,1fr))' }, gap: 2, mb: 3 }}>
         {[
           ['Limites definidos', query.data.totals.limit], ['Gastos com limite', query.data.totals.spent],
@@ -68,7 +70,7 @@ export function Budgets() {
       {visibleCategories.length === 0 ? <Paper variant="outlined"><Empty title="Nenhuma categoria em uso neste mês" action={<Button onClick={()=>setShowAll(true)}>Planejar uma categoria</Button>}>Categorias com gasto, previsão ou limite definido aparecem aqui. As demais continuam disponíveis para planejar.</Empty></Paper> : <Stack spacing={2}>
         {visibleCategories.map(row => <Paper component="section" aria-label={row.name} key={row.categoryId} variant="outlined" sx={{ p: { xs: 2, md: 3 }, minWidth: 0 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1} mb={2}>
-            <Box sx={{ minWidth: 0 }}><Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{row.name}</Typography>
+            <Box sx={{ minWidth: 0 }}><Stack direction="row" alignItems="center" gap={1}><CategoryMark name={row.name}/><Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{row.name}</Typography></Stack>
               <Stack direction="row" gap={1} flexWrap="wrap">{row.essential && <Chip size="small" label="Essencial"/>}{row.archived && <Chip size="small" label="Arquivada"/>}
                 <Chip size="small" color={row.remaining?.startsWith('-') ? 'error' : 'default'} label={row.limit === null ? 'Sem limite' : row.remaining?.startsWith('-') ? 'Limite ultrapassado' : row.remaining === '0.00' ? 'Limite atingido' : 'Dentro do limite'}/></Stack>
             </Box>

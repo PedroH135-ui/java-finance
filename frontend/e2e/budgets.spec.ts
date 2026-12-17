@@ -15,7 +15,7 @@ test('orçamentos: editar, copiar sem sobrescrever, competência e responsividad
   expect(login.status()).toBe(204);
   const account = await write(page, '/accounts', { name: 'Conta de teste', institution: '', kind: 'CHECKING', openingBalance: '1000', openingDate: '2026-01-01' });
   const food = await write(page, '/categories', { name: 'Alimentação', kind: 'EXPENSE', essential: true });
-  const transport = await write(page, '/categories', { name: 'Transporte', kind: 'EXPENSE', essential: false });
+  const transport = (await (await page.request.get('/api/categories')).json()).find((item: {name:string}) => item.name === 'Transporte');
   await write(page, `/budgets/2026-09/categories/${food.id}`, { amount: '100', version: null }, 'PUT');
   await write(page, `/budgets/2026-09/categories/${transport.id}`, { amount: '80', version: null }, 'PUT');
   await write(page, `/budgets/2026-10/categories/${food.id}`, { amount: '50', version: null }, 'PUT');
@@ -27,6 +27,8 @@ test('orçamentos: editar, copiar sem sobrescrever, competência e responsividad
   const foodCard = page.getByRole('region', { name: 'Alimentação', exact: true });
   await expect(foodCard.getByText('R$ 19,75', { exact: true })).toBeVisible();
   await expect(foodCard.getByText('R$ 70,00', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Transporte' })).toHaveCount(0);
+  await page.getByRole('button',{name:/Adicionar categoria ao orçamento/}).click();
   await expect(page.getByRole('region', { name: 'Transporte' }).getByText('Sem limite', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Copiar mês anterior' }).click();
   await page.getByRole('button', { name: 'Confirmar cópia' }).click();
@@ -46,8 +48,10 @@ test('orçamentos: editar, copiar sem sobrescrever, competência e responsividad
     await page.screenshot({ path: info.outputPath(`budgets-${width}.png`), fullPage: true });
   }
   await foodCard.getByRole('link', { name: 'Ver movimentações' }).click();
+  await page.getByRole('button',{name:/^Filtros/}).click();
   await expect(page.getByLabel('Categoria', { exact: true })).toContainText('Alimentação');
   await expect(page.getByLabel('Filtrar pela data de')).toContainText('Competência');
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.goto('/#/budgets?month=2026-10');
   await foodCard.getByRole('button', { name: 'Editar limite' }).click();
   await page.getByLabel('Limite mensal').fill('0');

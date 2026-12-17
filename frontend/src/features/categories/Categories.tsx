@@ -1,8 +1,10 @@
+import {CategoryMark} from '../../components/CategoryMark';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Alert, Box, Button, Chip, FormControlLabel, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material';
-import { Add, EditOutlined } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import { api, ApiError, json } from '../../lib/api';
 import type { Category } from '../../lib/types';
 import { Empty, Failure, FormDialog, Loading, PageHeader } from '../../components/Shared';
@@ -15,11 +17,11 @@ export function Categories() {
   const denied=defaults.error instanceof ApiError&&defaults.error.status===403;
   const [editing,setEditing]=useState<Category|null|undefined>(undefined);
   return <>
-    <PageHeader title="Categorias" subtitle="Entenda de onde vem e para onde vai seu dinheiro." action={<Button variant="contained" startIcon={<Add/>} onClick={()=>setEditing(null)}>Nova categoria</Button>}/>
-    <Alert severity="info" sx={{mb:2}}>
-      Comece com categorias padrão de despesas e receitas. Adicionamos apenas as que faltam, sem modificar ou reativar as existentes. Você pode editar depois. Isso não ativa a IA nem altera saldos.
+    <PageHeader title="Categorias" action={<Button variant="contained" startIcon={<Add/>} onClick={()=>setEditing(null)}>Nova categoria</Button>}/>
+    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" mb={2}>
+      <Typography color="text.secondary" variant="body2">Apenas as categorias que faltam serão adicionadas.</Typography>
       <Button disabled={defaults.isPending||query.isPending||query.isError||expired} onClick={()=>defaults.mutate()}>{defaults.isPending?'Adicionando…':'Adicionar categorias padrão'}</Button>
-    </Alert>
+    </Stack>
     {defaults.isSuccess&&<Alert severity="success" sx={{mb:2}} role="status">{defaults.data.added>0?`${defaults.data.added} categoria(s) adicionada(s).`:'Todas as categorias padrão já estão presentes.'} Nenhuma categoria existente foi alterada.</Alert>}
     {defaults.isError&&<Alert severity="error" sx={{mb:2}}>
       {expired?'Sua sessão expirou. Entre novamente para adicionar as categorias.':denied?'Não foi possível validar esta ação. Atualize a página e tente novamente.':'Não foi possível adicionar. Tente novamente; categorias existentes serão preservadas.'}
@@ -28,7 +30,7 @@ export function Categories() {
     {query.isPending?<Loading/>:query.error?<Failure error={query.error}/>:query.data.length===0?<Paper variant="outlined"><Empty title="Dê nome aos seus gastos e receitas" action={<Button onClick={()=>setEditing(null)}>Criar categoria</Button>}>Comece com Salário, Alimentação ou Moradia. Você escolhe o que é essencial.</Empty></Paper>:
       <Stack spacing={1.5}>{query.data.map(c=><Paper key={c.id} variant="outlined" sx={{p:2}}>
         <Stack direction={{xs:'column',sm:'row'}} gap={1.5} alignItems={{sm:'center'}}>
-          <Box sx={{flex:1,minWidth:0}}><Typography fontWeight={650} sx={{overflowWrap:'anywhere'}}>{c.name}</Typography><Typography color="text.secondary" variant="body2">{c.kind==='INCOME'?'Receita':'Despesa'}</Typography></Box>
+          <CategoryMark name={c.name}/><Box sx={{flex:1,minWidth:0}}><Typography fontWeight={650} sx={{overflowWrap:'anywhere'}}>{c.name}</Typography><Typography color="text.secondary" variant="body2">{c.kind==='INCOME'?'Receita':'Despesa'}</Typography></Box>
           <Stack direction="row" gap={1} flexWrap="wrap">{c.essential&&<Chip label="Essencial" size="small" variant="outlined"/>}{c.archived&&<Chip label="Arquivada" size="small"/>}<Button startIcon={<EditOutlined/>} onClick={()=>setEditing(c)}>Editar</Button></Stack>
         </Stack>
       </Paper>)}</Stack>}
