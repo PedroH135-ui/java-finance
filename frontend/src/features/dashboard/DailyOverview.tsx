@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import { Failure, Loading } from '../../components/Shared';
 import { api } from '../../lib/api';
 import { bankDateTime, civilDate, money } from '../../lib/format';
 import type { Account } from '../../lib/types';
-import type { Upcoming } from '../budgets/UpcomingCommitments';
+import { patternLabel, type Upcoming } from '../budgets/UpcomingCommitments';
 import type { BudgetMonth } from '../budgets/Budgets';
 
 export function DailyOverview({ day }: { day: string }) {
@@ -23,6 +23,7 @@ export function DailyOverview({ day }: { day: string }) {
     queryFn: () => api<BudgetMonth>('/budgets?month=' + month),
   });
   const [expanded, setExpanded] = useState(false);
+  const [payday, setPayday] = useState('');
   const data = commitments.data;
   const week = data?.week;
   const start = data?.from ?? day;
@@ -42,11 +43,16 @@ export function DailyOverview({ day }: { day: string }) {
       ...item,
       key: item.accountId + item.description,
       dueDate: item.nextDate,
-      label: 'Recorrência provável',
+      label: item.variable ? 'Recorrência provável · média de 3 meses' : 'Recorrência provável',
     })),
   ].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const categories = budget.data?.categories.filter((c) => !c.archived && c.remaining !== null) ?? [];
   const deficit = week?.shortfall && /[1-9]/.test(week.shortfall);
+  const trend = week?.trend;
+  const dates = Object.keys(trend?.beforePayday ?? {}).sort();
+  const weeklyEstimate = !payments.length && dates.length >= 7 ? trend?.beforePayday[dates[6]] : undefined;
+  const salaryEstimate = trend?.beforePayday[payday];
+  const watch = week?.watch ?? [];
   const dateLabel = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
   return (
     <Box component="section" sx={{ minWidth: 0, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' }}>
@@ -70,6 +76,21 @@ export function DailyOverview({ day }: { day: string }) {
                     <>Estimativa indisponível. <Link to="/accounts">Conferir saldos das contas</Link></>
                   )}
                 </Typography>
+              ) : !payments.length ? (
+                <>
+                  <Typography variant="body2" color="text.secondary">
+                    {weeklyEstimate ? 'Saldo estimado em ' + civilDate(through).slice(0, 5) : 'Saldo atual sem investimentos'}
+                  </Typography>
+                  <Typography component="p" color={weeklyEstimate?.startsWith('-') ? 'error.main' : 'text.primary'}
+                    sx={{ fontSize: '1.75rem', fontWeight: 750, lineHeight: 1.3 }}>
+                    {money(weeklyEstimate ?? week.available)}
+                  </Typography>
+                  {weeklyEstimate && trend && week.balance !== null && (
+                    <Typography variant="body2" mt={0.75}>
+                      Saldo hoje · {money(week.balance)}
+                    </Typography>
+                  )}
+                </>
               ) : (
                 <>
                   <Typography variant="body2" color="text.secondary">
@@ -81,7 +102,7 @@ export function DailyOverview({ day }: { day: string }) {
                   </Typography>
                 </>
               )}
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 115px), 1fr))', gap: 1, mt: 1.25 }}>
+              {!!payments.length && <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 115px), 1fr))', gap: 1, mt: 1.25 }}>
                 <Box>
                   <Typography variant="caption" color="text.secondary">Saldo sem investimentos</Typography>
                   <Typography variant="body2" fontWeight={650}>{week.balance === null ? 'Indisponível' : money(week.balance)}</Typography>
@@ -90,11 +111,14 @@ export function DailyOverview({ day }: { day: string }) {
                   <Typography variant="caption" color="text.secondary">{week.review ? 'Sem itens em dúvida' : 'Pagamentos previstos'}</Typography>
                   <Typography variant="body2" fontWeight={650}>{money(week.reserved)}</Typography>
                 </Box>
-              </Box>
+              </Box>}
             </Box>
           )}
           {!payments.length && (
-            <Typography variant="body2" color="text.secondary" mb={1.5}>Nenhum pagamento previsto nesta semana.</Typography>
+            <Typography variant="body2" color="text.secondary" mb={1.5}>
+              Sem vencimentos previstos nesta semana.
+              {!trend && week?.available != null && ' Sem histórico suficiente para projetar gastos diários.'}
+            </Typography>
           )}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {payments.slice(0, expanded ? undefined : 3).map((item) => {
@@ -130,6 +154,50 @@ export function DailyOverview({ day }: { day: string }) {
               {expanded ? 'Mostrar menos' : 'Ver todos os pagamentos (' + payments.length + ')'}
             </Button>
           )}
+          {!!watch.length && (
+            <Box sx={{ borderTop: 1, borderColor: 'divider', py: 1.5 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                <Typography variant="body2" fontWeight={650}>A conferir · 30 dias</Typography>
+                <Typography component={Link} variant="body2" to={'/budgets?month=' + month}>
+                  Revisar {watch.length === 1 ? 'no orçamento' : 'os ' + watch.length + ' pagamentos'}
+                </Typography>
+              </Stack>
+              <Typography variant="caption" color="text.secondary">Fora do cálculo da semana</Typography>
+              {watch.slice(0, 2).map((item) => (
+                <Box key={item.accountId + item.description} mt={1.25}>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) fit-content(45%)', gap: 1 }}>
+                    <Typography variant="body2" fontWeight={600}>{item.description}</Typography>
+                    <Typography variant="body2" textAlign="right">{money(item.amount)}</Typography>
+                  </Box>
+                  <Typography variant="caption" color="text.secondary">
+                    {civilDate(item.nextDate).slice(0, 5)} · {patternLabel(item)}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          )}
+          {trend && (
+            <Stack gap={1} sx={{ borderTop: 1, borderColor: 'divider', py: 1.5 }}>
+              <Typography variant="body2" fontWeight={650}>Até o próximo salário</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Projeção pela média de {money(trend.daily)} por dia dos últimos 30 dias.
+              </Typography>
+              <TextField type="date" size="small" label="Data do próximo salário"
+                value={payday} onChange={event => setPayday(event.target.value)}
+                sx={{ mt: 0.5 }}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: dates[0], max: dates.at(-1) } }}
+                error={!!payday && !salaryEstimate}
+                helperText={payday && !salaryEstimate ? 'Escolha uma data nos próximos 31 dias.' : undefined} />
+              {salaryEstimate && (
+                <Stack role="status" direction="row" flexWrap="wrap" justifyContent="space-between" gap={1}>
+                  <Typography variant="body2">Saldo antes do salário</Typography>
+                  <Typography fontWeight={700} color={salaryEstimate.startsWith('-') ? 'error.main' : 'text.primary'}>
+                    {money(salaryEstimate)}
+                  </Typography>
+                </Stack>
+              )}
+            </Stack>
+          )}
         </>
       )}
       <Box component="details" sx={{ borderTop: 1, borderColor: 'divider',
@@ -144,14 +212,21 @@ export function DailyOverview({ day }: { day: string }) {
         <Stack gap={1.25}>
           {week && !commitments.error && (
             <Typography variant="body2" color="text.secondary">
-              Do saldo das contas ativas, sem investimentos, descontamos pagamentos vencidos e previstos
-              até {civilDate(through)}. Receitas futuras ficam de fora. Nenhum dinheiro foi reservado.
+              {weeklyEstimate
+                ? 'Projetamos sete dias pela média dos débitos bancários de consumo dos últimos 30 dias completos, incluindo dias sem gastos. O saldo não inclui investimentos.'
+                : 'Do saldo das contas ativas, sem investimentos, descontamos vencidos e pagamentos previstos até ' + civilDate(through) + '.'}
+              {' '}Receitas futuras ficam de fora. Nenhum dinheiro foi reservado.
+            </Typography>
+          )}
+          {trend && !commitments.error && (
+            <Typography variant="body2" color="text.secondary">
+              A simulação até o salário usa o saldo atual e a média diária, sem somar o salário nem descontar as mesmas contas de novo.
             </Typography>
           )}
           {!!week?.recurring.length && !commitments.error && (
             <Typography variant="body2" color="text.secondary">
               Uma recorrência é provável quando o mesmo débito aparece por três meses seguidos,
-              com valor igual e datas próximas. A data é aproximada e a assinatura pode ter sido cancelada.
+              em datas próximas. Para valores variáveis compatíveis, usamos a média. A data é aproximada e a assinatura pode ter sido cancelada.
             </Typography>
           )}
           <Typography variant="body2" fontWeight={650}>Saldos em {civilDate(start)}</Typography>

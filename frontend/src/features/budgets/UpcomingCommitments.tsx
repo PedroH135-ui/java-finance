@@ -27,6 +27,8 @@ export interface Upcoming {
     review: boolean;
     planned: { description: string; dueDate: string; amount: string }[];
     recurring: Suggestion[];
+    watch?: Suggestion[];
+    trend?: { daily: string; beforePayday: Record<string, string> } | null;
   };
   from: string;
   through: string;
@@ -35,7 +37,16 @@ export interface Upcoming {
   pendingTotal: string;
   reviewTotal: string;
 }
-interface Suggestion {accountId:string; description:string; amount:string; nextDate:string}
+export interface Suggestion {
+  accountId:string; description:string; amount:string; nextDate:string;
+  months:number; subscription:boolean; probable:boolean; variable:boolean;
+}
+
+export function patternLabel(item: Suggestion) {
+  if (item.months === 1) return 'Possível assinatura · 1 cobrança';
+  const source = item.subscription ? 'Possível assinatura' : 'Pagamento repetido';
+  return source + ' · ' + item.months + ' meses' + (item.variable ? ' · valor médio' : '');
+}
 const endpoint = '/budgets/commitments';
 const labels = { EXPECTED: 'Previsto', IDENTIFIED: 'Identificado no extrato', REVIEW: 'Conferir no extrato' };
 
@@ -82,8 +93,9 @@ export function UpcomingCommitments() {
       </Stack>
       {suggestions.error && <Failure error={suggestions.error} retry={()=>void suggestions.refetch()}/>}
       {suggestions.data?.map(item=><div key={item.accountId+item.description+item.amount}>
-        <Typography>{item.description} · {money(item.amount)} · cobrança observada em três meses seguidos</Typography>
-        <Button onClick={()=>{setSeed(item);setAdding(true);}}>Acompanhar todo mês</Button>
+        <Typography>{item.description} · {money(item.amount)} · {civilDate(item.nextDate)}</Typography>
+        <Typography variant="body2" color="text.secondary">{patternLabel(item)} · {item.probable ? 'Recorrência provável' : 'Fora do cálculo'}</Typography>
+        <Button onClick={()=>{setSeed(item);setAdding(true);}}>Revisar compromisso</Button>
       </div>)}
       {query.isPending ? <Loading/> : query.error ? <Failure error={query.error} retry={() => void query.refetch()}/> : data && <>
         <Typography fontWeight={600}>A pagar, incluindo vencidos {money(data.pendingTotal)}</Typography>
@@ -121,7 +133,7 @@ export function UpcomingCommitments() {
 function CommitmentForm({ data, seed,onClose }: { seed?:Suggestion; data: Upcoming; onClose: () => void }) {
   const client = useQueryClient();
   const [accountId, setAccountId] = useState(seed?.accountId??(data.accounts.length === 1 ? data.accounts[0].id : ''));
-  const [monthly,setMonthly]=useState(!!seed);
+  const [monthly,setMonthly]=useState(!!seed?.probable && !seed.variable);
   const [description, setDescription] = useState(seed?.description??'');
   const [statementDescription, setStatementDescription] = useState('');
   const [dueDate, setDueDate] = useState(seed?.nextDate??data.from);

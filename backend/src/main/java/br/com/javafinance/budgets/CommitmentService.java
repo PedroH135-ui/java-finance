@@ -46,7 +46,7 @@ public class CommitmentService {
     public Upcoming upcoming(UUID owner) {
         var from = LocalDate.now(clock);
         var window = upcomingThrough(owner,from,from.plusDays(29));
-        var week = forecast.calculate(owner,from,window.items(),patterns(owner,from,from.plusDays(6)));
+        var week = forecast.calculate(owner,from,window.items(),patterns(owner,from,window.through()));
         return new Upcoming(from,window.through(),window.accounts(),window.items(),
             window.pendingTotal(),window.reviewTotal(),week);
     }
@@ -116,7 +116,13 @@ public class CommitmentService {
         return new Upcoming(from, through, accounts, items, total(items, Status.EXPECTED), total(items, Status.REVIEW),null);
     }
 
-    public record Suggestion(UUID accountId,String description,BigDecimal amount,LocalDate nextDate) {}
+    public record Suggestion(UUID accountId,String description,BigDecimal amount,LocalDate nextDate,
+                             int months,boolean variable,boolean subscription,boolean probable) {}
+
+    // One charge is only a clue. Do not treat a PIX memo or a marketplace purchase as a subscription.
+    private static final java.util.regex.Pattern SUBSCRIPTION = java.util.regex.Pattern.compile(
+        "(?U)\\b(netflix|spotify|disney\\+?|globoplay|deezer|hbo max|youtube premium|amazon prime|"
+        + "prime video|apple music|icloud|google one|chatgpt|smart fit|academia|assinatura|mensalidade)\\b");
 
     public List<Suggestion> suggestions(UUID owner) {
         LocalDate today=LocalDate.now(clock);
@@ -127,24 +133,35 @@ public class CommitmentService {
         return jdbc.query("""
             WITH debits AS (
               SELECT l.account_id, lower(regexp_replace(trim(e.description),'[[:space:]]+',' ','g')) AS description,
-                     e.amount,e.date,date_trunc('month',e.date)::date AS month
+                     e.amount,e.date,date_trunc('month',e.date)::date AS month,
+                     CASE WHEN lower(trim(c.name)) IN ('assinatura','assinaturas') THEN true
+                          WHEN e.category_source IN ('MANUAL','RULE') OR e.category_auto_blocked THEN false
+                     END AS subscription
               FROM bank_entry e JOIN bank_link l ON l.id=e.link_id AND l.owner_id=e.owner_id
-              JOIN account a ON a.id=l.account_id AND a.owner_id=e.owner_id AND NOT a.archived
+              JOIN account a ON a.id=l.account_id AND a.owner_id=e.owner_id AND NOT a.archived AND a.kind<>'INVESTMENT'
               JOIN recognized_consumption f ON f.bank_entry_id=e.id AND f.owner_id=e.owner_id
+              LEFT JOIN category c ON c.owner_id=f.owner_id AND c.id=f.category_id
               WHERE e.owner_id=? AND l.active AND NOT f.hidden AND f.kind='EXPENSE' AND f.status='CONFIRMED'
                 AND e.direction='DEBIT' AND e.provider_status='POSTED' AND e.state NOT IN ('IGNORED','CHANGED')
                 AND e.transfer_id IS NULL AND NOT e.hidden AND trim(e.description)<>''
+                AND lower(trim(e.description)) !~ '^(pagamento (de |da )?fatura|aplica[çc][aã]o (rdb|cdb))'
                 AND e.date BETWEEN ? AND ?
             ), recent AS (
               SELECT *, dense_rank() OVER (PARTITION BY account_id,description ORDER BY month DESC) AS recency FROM debits
             ), patterns AS (
-              SELECT account_id,description,max(amount) AS amount,
+              SELECT DISTINCT ON (account_id,description)
+                account_id,description,round(avg(amount),2) AS amount,
                 least((max(month)+interval '2 months - 1 day')::date,
-                      (max(month)+interval '1 month')::date + max(extract(day FROM date))::int - 1) AS next_date
-              FROM recent WHERE recency<=3 GROUP BY account_id,description
-              HAVING count(*)=3 AND count(DISTINCT month)=3 AND min(amount)=max(amount)
-                AND min(month)=(max(month)-interval '2 months')::date
+                      (max(month)+interval '1 month')::date + max(extract(day FROM date))::int - 1) AS next_date,
+                count(*) AS months, min(amount)<>max(amount) AS variable,
+                max(amount)<=min(amount)*1.5 AS stable,
+                (array_agg(subscription ORDER BY date DESC))[1] AS subscription
+              FROM recent JOIN generate_series(1,3) AS window_size(n) ON recency<=n
+              GROUP BY account_id,description,n
+              HAVING count(*)=n AND count(DISTINCT month)=n
+                AND min(month)=(max(month)-make_interval(months=>count(*)::int-1))::date
                 AND max(extract(day FROM date))-min(extract(day FROM date))<=3
+              ORDER BY account_id,description,n DESC
             )
             SELECT * FROM patterns p WHERE next_date BETWEEN ? AND ?
               AND NOT EXISTS (SELECT 1 FROM budget_commitment c WHERE c.owner_id=? AND c.account_id=p.account_id
@@ -154,8 +171,19 @@ public class CommitmentService {
                 AND m.kind='EXPENSE' AND m.status='PLANNED' AND abs(m.due_date-p.next_date)<=3
                 AND lower(regexp_replace(trim(m.description),'[[:space:]]+',' ','g'))=p.description)
             ORDER BY next_date,description
-            """,(rs,i)->new Suggestion(rs.getObject(1,UUID.class),rs.getString(2),rs.getBigDecimal(3),rs.getObject(4,LocalDate.class)),
-            owner,today.withDayOfMonth(1).minusMonths(3),today,today,through,owner,owner);
+            """,(rs,i)->{
+                var description=rs.getString("description");
+                boolean transfer=description.startsWith("pix") || description.startsWith("transfer");
+                // Reuse the effective category (including earlier RAG decisions) without calling a model.
+                var assigned=rs.getObject("subscription",Boolean.class);
+                boolean known=assigned!=null ? assigned : !transfer && SUBSCRIPTION.matcher(description).find();
+                int months=rs.getInt("months");
+                boolean variable=rs.getBoolean("variable");
+                boolean probable=months==3 && (!variable || (!transfer && rs.getBoolean("stable")));
+                return new Suggestion(rs.getObject(1,UUID.class),description,rs.getBigDecimal(3),
+                    rs.getObject(4,LocalDate.class),months,variable,known,probable);
+            },owner,today.withDayOfMonth(1).minusMonths(3),today,today,through,owner,owner)
+            .stream().filter(s -> s.months()>=2 || s.subscription()).toList();
     }
 
     private BigDecimal total(List<Row> items, Status status) {

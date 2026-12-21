@@ -79,6 +79,83 @@ class CommitmentIT {
         bank.sync(owner, link, new BankService.Sync(today.minusDays(3), today));
     }
 
+    @Test void twoSimilarTransfersNextMonthAreNotSubscriptionsOrWeeklyExpenses() {
+        var owner=createUser();
+        var today=LocalDate.of(2026,12,21);
+        bind(owner,UUID.randomUUID(),LocalDate.now(clock));
+        var link=bank.links(owner).getFirst().id();
+        var fixed=Clock.fixed(today.atStartOfDay(clock.getZone()).toInstant(),clock.getZone());
+        var service=new CommitmentService(jdbc,fixed,new br.com.javafinance.budgets.WeekForecast(
+            jdbc,new br.com.javafinance.accounts.AccountBalanceService(jdbc,fixed)));
+        for(var date:List.of(today.minusMonths(2),today.minusMonths(1).withDayOfMonth(8),today.withDayOfMonth(7))) {
+            jdbc.update("""
+                INSERT INTO bank_entry(id,owner_id,link_id,external_id,description,amount,date,direction,provider_status)
+                VALUES(?,?,?,?,'Transferência enviada|Exemplo',27,?,'DEBIT','POSTED')
+                """,UUID.randomUUID(),owner,link,date.toString(),date);
+        }
+        var week=service.upcoming(owner).week();
+        assertThat(week.reserved()).isZero();
+        assertThat(week.watch()).singleElement().satisfies(s->{
+            assertThat(s.months()).isEqualTo(2);
+            assertThat(s.nextDate()).isEqualTo(LocalDate.of(2027,1,8));
+            assertThat(s.subscription()).isFalse();
+        });
+    }
+
+    @Test void separatesHintsFromWeeklyChargesAndSimulatesWithoutSaving() {
+        var owner=createUser();
+        var today=LocalDate.now(clock);
+        bind(owner,UUID.randomUUID(),today);
+        var link=bank.links(owner).getFirst().id();
+        var count=jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner);
+        String insert="""
+            INSERT INTO bank_entry(id,owner_id,link_id,external_id,description,amount,date,direction,provider_status)
+            VALUES(?,?,?,?,?,?,?,'DEBIT','POSTED')
+            """;
+        for(int n=1;n<=3;n++) {
+            var date=today.minusMonths(n);
+            jdbc.update(insert,UUID.randomUUID(),owner,link,"energy"+n,"Energia",90+n*5,date);
+            jdbc.update(insert,UUID.randomUUID(),owner,link,"bill"+n,"Pagamento de fatura",300,date);
+            if(n<=2)jdbc.update(insert,UUID.randomUUID(),owner,link,"pix"+n,"Transferência enviada|Exemplo",80,date);
+            if(n==1) {
+                jdbc.update(insert,UUID.randomUUID(),owner,link,"tv","Compra no débito|Netflix",20,date);
+                jdbc.update(insert,UUID.randomUUID(),owner,link,"store","Loja",15,date);
+                jdbc.update(insert,UUID.randomUUID(),owner,link,"note","PIX Netflix",5,date);
+            }
+        }
+        var week=commitments.upcoming(owner).week();
+        assertThat(week.recurring()).singleElement().satisfies(s->{
+            assertThat(s.variable()).isTrue();
+            assertThat(s.amount()).isEqualByComparingTo("100.00");
+        });
+        assertThat(week.watch()).hasSize(2);
+        assertThat(week.watch()).filteredOn(CommitmentService.Suggestion::subscription)
+            .singleElement().satisfies(s->assertThat(s.months()).isOne());
+        assertThat(week.watch()).filteredOn(s->s.months()==2).singleElement()
+            .satisfies(s->assertThat(s.probable()).isFalse());
+        assertThat(week.available()).isEqualByComparingTo("900");
+        assertThat(week.trend()).isNull();
+        jdbc.update("""
+            UPDATE bank_entry e SET category_id=c.id,category_description=e.description,
+                category_direction='DEBIT',category_source='MANUAL',category_auto_blocked=true
+            FROM category c WHERE e.owner_id=? AND c.owner_id=e.owner_id
+              AND ((e.external_id='tv' AND c.name='Compras') OR (e.external_id='store' AND c.name='Assinaturas'))
+            """,owner);
+        assertThat(commitments.upcoming(owner).week().watch())
+            .filteredOn(CommitmentService.Suggestion::subscription)
+            .extracting(CommitmentService.Suggestion::description).containsExactly("loja");
+        jdbc.update("UPDATE bank_link SET import_from=? WHERE id=?",today.minusDays(100),link);
+        jdbc.update("UPDATE bank_entry SET hidden=true WHERE owner_id=?",owner);
+        jdbc.update(insert,UUID.randomUUID(),owner,link,"cost","Mercado",100,today.minusDays(2));
+        jdbc.update(insert,UUID.randomUUID(),owner,link,"today","Hoje",600,today);
+        jdbc.update(insert,UUID.randomUUID(),owner,link,"bill","Pagamento de fatura",400,today.minusDays(1));
+        var trend=commitments.upcoming(owner).week().trend();
+        assertThat(trend.daily()).isEqualByComparingTo("3.33");
+        assertThat(trend.beforePayday().get(today.plusDays(3).toString())).isEqualByComparingTo("990");
+        assertThat(commitments.upcoming(createUser()).week().trend()).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner)).isEqualTo(count);
+    }
+
     @Test void weekProjectsOnlyUnpaidMonthlyChargesAndNeverPosts() {
         var owner = createUser();
         var today = LocalDate.now(clock);
