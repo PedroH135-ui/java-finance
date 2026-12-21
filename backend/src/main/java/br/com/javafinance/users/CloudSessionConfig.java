@@ -6,7 +6,7 @@ import org.springframework.session.jdbc.config.annotation.web.http.EnableJdbcHtt
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
 @Configuration
-@Profile("cloud")
+@Profile({"cloud","admin-demo"})
 @DependsOn("flywayInitializer")
 @EnableJdbcHttpSession(maxInactiveIntervalInSeconds=1800, cleanupCron="0 */15 * * * *")
 public class CloudSessionConfig {

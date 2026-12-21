@@ -23,17 +23,24 @@ public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return PasswordEncoderFactories.createDelegatingPasswordEncoder(); }
     @Bean UserDetailsService userDetails(UserRepository users) {
         return email -> users.findByEmail(email.strip().toLowerCase(Locale.ROOT))
-            .map(u -> new UserPrincipal(u.id,u.passwordHash,u.credentialVersion))
+            .filter(u -> !u.blocked)
+            .map(u -> new UserPrincipal(u.id,u.passwordHash,u.credentialVersion,u.accessRole))
             .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas."));
     }
-    @Bean SecurityFilterChain chain(HttpSecurity http, UserRepository users, @Value("${app.allowed-origin}") String origin) throws Exception {
+    @Bean SecurityFilterChain chain(HttpSecurity http, UserRepository users, org.springframework.jdbc.core.JdbcTemplate jdbc, @Value("${app.allowed-origin}") String origin) throws Exception {
         http.cors(c -> c.configurationSource(cors(origin)))
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/health","/api/auth/csrf","/api/auth/config","/api/auth/register","/api/auth/login").permitAll()
+                .requestMatchers("/api/auth/accept-invite","/api/auth/recover").permitAll()
+                .requestMatchers("/api/admin/**").hasAnyRole("OWNER","ADMIN","SUPPORT")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
             .formLogin(f -> f.loginProcessingUrl("/api/auth/login")
-                .successHandler((req,res,auth) -> res.setStatus(204))
+                .successHandler((req,res,auth) -> {
+                    UserPrincipal principal=(UserPrincipal)auth.getPrincipal();
+                    jdbc.update("UPDATE app_user SET last_login_at=now() WHERE id=?",principal.id());
+                    res.setStatus(204);
+                })
                 .failureHandler((req,res,ex) -> json(res,401,"E-mail ou senha inválidos.")))
             .logout(l -> l.logoutUrl("/api/auth/logout").deleteCookies("JSESSIONID")
                 .logoutSuccessHandler((req,res,auth) -> res.setStatus(204)))
@@ -59,7 +66,7 @@ public class SecurityConfig {
         private final Cache<String,AtomicInteger> registration=Caffeine.newBuilder().maximumSize(10000).expireAfterWrite(Duration.ofHours(1)).build();
         @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException {
             String path=req.getServletPath();
-            if ("POST".equals(req.getMethod()) && (path.equals("/api/auth/login") || path.equals("/api/auth/register"))) {
+            if ("POST".equals(req.getMethod()) && (path.equals("/api/auth/login") || path.equals("/api/auth/register") || path.equals("/api/auth/recover") || path.equals("/api/auth/accept-invite"))) {
                 boolean signup=path.endsWith("register"); Cache<String,AtomicInteger> cache=signup?registration:login;
                 if(cache.get(req.getRemoteAddr(), k -> new AtomicInteger()).incrementAndGet() > (signup?5:20)) {
                     res.setHeader("Retry-After",signup?"3600":"300"); json(res,429,"Muitas tentativas. Aguarde antes de tentar novamente."); return;
@@ -74,7 +81,8 @@ public class SecurityConfig {
         @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException {
             var auth=SecurityContextHolder.getContext().getAuthentication();
             if(auth!=null && auth.getPrincipal() instanceof UserPrincipal p &&
-                users.findById(p.id()).map(u -> u.credentialVersion != p.credentialVersion()).orElse(true)) {
+                users.findById(p.id()).map(u -> u.blocked || u.credentialVersion != p.credentialVersion() ||
+                    u.accessRole != (p.role()==null ? AppUser.Role.USER : p.role())).orElse(true)) {
                 if(req.getSession(false)!=null) req.getSession(false).invalidate();
                 SecurityContextHolder.clearContext(); json(res,401,"Sessão encerrada. Entre novamente."); return;
             }

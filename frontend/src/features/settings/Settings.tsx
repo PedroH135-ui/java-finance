@@ -1,3 +1,4 @@
+import { AccessCodes } from '../auth/AccessCodes';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,6 +33,7 @@ export function Settings({profile}:{profile:Profile}) {
         <Button type="submit" variant="outlined" disabled={password.formState.isSubmitting}>Alterar senha e sair</Button>
       </Stack></form></Panel>
     </Box>
+    {profile.role==='USER'&&<Box mt={3}><Panel title="Recuperar meu acesso" subtitle="Prepare um código pessoal antes de precisar recuperar sua senha."><AccessCodes signedIn/></Panel></Box>}
     <Box mt={3}><Panel title="Aplicativo no celular" subtitle="Android e iPhone"><MobileApp/></Panel></Box>
     <Typography variant="body2" color="text.secondary" mt={3}>Moeda: BRL · Fuso: America/Sao_Paulo · Dados separados por perfil · Conexão bancária opcional, somente leitura</Typography>
   </>;

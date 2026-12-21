@@ -41,6 +41,9 @@ class CloudSessionIT {
         var replacement=new JdbcIndexedSessionRepository(jdbc,new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())));
         org.springframework.session.Session persisted=replacement.findById(id);
         assertThat(persisted).isNotNull(); assertThat(persisted.<Object>getAttribute("SPRING_SECURITY_CONTEXT")).isNotNull();
+        org.springframework.security.core.context.SecurityContext restored=persisted.getAttribute("SPRING_SECURITY_CONTEXT");
+        var principal=(br.com.javafinance.users.UserPrincipal)restored.getAuthentication().getPrincipal();
+        assertThat(principal.getPassword()).isNull();
         mvc.perform(get("/api/auth/me").secure(true).cookie(cookie)).andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email));
         var next=mvc.perform(get("/api/auth/csrf").secure(true).cookie(cookie)).andExpect(status().isOk()).andReturn().getResponse();
         var nextCsrf=mapper.readTree(next.getContentAsString());

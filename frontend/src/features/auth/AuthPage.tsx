@@ -1,3 +1,4 @@
+import { AccessCodes } from './AccessCodes';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -242,6 +243,7 @@ export function AuthPage() {
                 Novos cadastros estão desativados. Entre com uma conta já cadastrada.
               </Typography>
             )}
+            {!registering && <AccessCodes />}
             {config.isError && (
               <Alert severity="error" sx={{ mt: 2 }}>
                 Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.

@@ -1,5 +1,6 @@
 **/target/
 **/target-cloud/
+**/target-admin23/
 **/node_modules/
 frontend/dist/
 .env
