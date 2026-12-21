@@ -35,6 +35,8 @@ public class CategoryAdvisor {
     private final String previewOidc;
     private final boolean localVectorDemo;
     private boolean cloudRag;
+    private AdvisorMeter meter;
+    @Autowired void setMeter(AdvisorMeter meter){this.meter=meter;}
     @Autowired
     public void cloudRag(@Value("${app.category-ai.cloud-rag:false}") boolean cloudRag) {
         if(cloudRag && (!enabled || !"https".equals(endpoint.getScheme()) || token.length()<32 || localVectorDemo))
@@ -160,6 +162,7 @@ public class CategoryAdvisor {
         var sentIds=new HashSet<>(outgoing.categories().stream().map(Category::id).toList());
         if(enabled && token.length()>=32 && (retryAfterNanos==0 || System.nanoTime()-retryAfterNanos>=0)) {
             String correlation=correlation();long start=System.nanoTime();int status=0;
+            boolean valid=false,model=false,rag=false;
             try {
                 var builder=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(10)).header("Content-Type","application/json").header("Authorization","Bearer "+token).header("X-Correlation-ID",correlation);
                 if(!previewOidc.isBlank())builder.header("x-vercel-trusted-oidc-idp-token",previewOidc);
@@ -176,13 +179,17 @@ public class CategoryAdvisor {
                         var result=mapper.readValue(bytes,Suggestion.class);
                         String provider=result.provider()==null?"none":result.provider();
                         if((result.categoryId()==null || sentIds.contains(result.categoryId())) && Set.of("HIGH","MEDIUM","LOW","NONE").contains(result.confidence())
-                            && Set.of("HISTORY","RULE","RAG","LLM","NONE").contains(result.method()) && Set.of("none","ollama","groq").contains(provider) && result.evidenceCount()>=0 && result.evidenceCount()<=100)
+                            && Set.of("HISTORY","RULE","RAG","LLM","NONE").contains(result.method()) && Set.of("none","ollama","groq").contains(provider) && result.evidenceCount()>=0 && result.evidenceCount()<=100) {
+                            valid=true;model=result.modelUsed();rag="RAG".equals(result.method());
                             return new Suggestion(result.categoryId(),result.confidence(),result.method(),reason(result.method()),result.evidenceCount(),result.modelUsed(),provider,safeRetrieval(result.retrieval(),sentIds));
+                        }
                     }
                 }
             } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
             catch(Exception ignored) {retryAfterNanos=System.nanoTime()+Duration.ofSeconds(30).toNanos();}
-            finally {LoggerFactory.getLogger(CategoryAdvisor.class).info("category_ai_request correlation_id={} status={} duration_ms={}",correlation,status,(System.nanoTime()-start)/1_000_000);}
+            finally {
+                if(meter!=null)meter.track(valid,model,rag);
+                LoggerFactory.getLogger(CategoryAdvisor.class).info("category_ai_request correlation_id={} status={} duration_ms={}",correlation,status,(System.nanoTime()-start)/1_000_000);}
         }
         if(cloudRag)throw new TemporarilyUnavailable();
         return new Suggestion(null,"NONE","NONE","Sem uma sugestão segura agora. Você pode escolher a categoria manualmente.",0,false);

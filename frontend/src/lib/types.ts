@@ -1,4 +1,4 @@
-export interface Profile { id: string; email: string; name: string }
+export interface Profile { id: string; email: string; name: string; role?: 'OWNER'|'ADMIN'|'SUPPORT'|'USER' }
 export interface BankConfig { ready: boolean; userId: string; items: string[]; provider: string; automaticRead?: boolean }
 export interface BankLink {
   id: string; itemId: string; name: string; accountId: string; externalAccountId?: string; importFrom: string; active: boolean;

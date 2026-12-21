@@ -79,6 +79,52 @@ class CommitmentIT {
         bank.sync(owner, link, new BankService.Sync(today.minusDays(3), today));
     }
 
+    @Test void weekProjectsOnlyUnpaidMonthlyChargesAndNeverPosts() {
+        var owner = createUser();
+        var today = LocalDate.now(clock);
+        var account = bind(owner, UUID.randomUUID(), today);
+        var link = bank.links(owner).getFirst().id();
+        var count = jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner);
+        String insert = """
+            INSERT INTO bank_entry(id,owner_id,link_id,external_id,description,amount,date,direction,provider_status)
+            VALUES (?,?,?,?,?,39.90,?,'DEBIT','POSTED')
+            """;
+        for (int i=1;i<=3;i++) {
+            jdbc.update(insert,UUID.randomUUID(),owner,link,"charge"+i,
+                i==2 ? "STREAMING   TESTE" : "Streaming teste",today.minusMonths(i));
+            if (i==2) assertThat(commitments.upcoming(owner).week().recurring()).isEmpty();
+        }
+        var week = commitments.upcoming(owner).week();
+        assertThat(week.recurring()).hasSize(1);
+        assertThat(week.available()).isEqualByComparingTo("960.10");
+        assertThat(commitments.upcoming(createUser()).week().available()).isNull();
+        jdbc.update("""
+            INSERT INTO movement(id,owner_id,description,amount,kind,status,account_id,category_id,
+                operation_date,competence,due_date,request_key,created_at)
+            SELECT ?,?,'Streaming teste',39.90,'EXPENSE','PLANNED',?,id,?,?,?,?,now()
+            FROM category WHERE owner_id=? AND kind='EXPENSE' LIMIT 1
+            """,UUID.randomUUID(),owner,account,today,today.withDayOfMonth(1),today,UUID.randomUUID(),owner);
+        week = commitments.upcoming(owner).week();
+        assertThat(week.planned()).hasSize(1);
+        assertThat(week.recurring()).isEmpty();
+        assertThat(week.reserved()).isEqualByComparingTo("39.90");
+        commitments.create(owner,new CommitmentService.Create(account,"Assinatura","Streaming teste",today,"39.90"));
+        week = commitments.upcoming(owner).week();
+        assertThat(week.recurring()).isEmpty();
+        assertThat(week.reserved()).isEqualByComparingTo("39.90");
+        jdbc.update(insert,UUID.randomUUID(),owner,link,"paid","Streaming teste",today);
+        assertThat(commitments.upcoming(owner).week().reserved()).isZero();
+        commitments.create(owner,new CommitmentService.Create(account,"Fora","fora",today.plusDays(7),"50"));
+        commitments.create(owner,new CommitmentService.Create(account,"Aluguel","aluguel",today.plusDays(6),"1250"));
+        week = commitments.upcoming(owner).week();
+        assertThat(week.available()).isZero();
+        assertThat(week.shortfall()).isEqualByComparingTo("250");
+        assertThat(week.balance()).isEqualByComparingTo("1000");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner)).isEqualTo(count);
+        jdbc.update("UPDATE bank_link SET reported_balance=null WHERE owner_id=?",owner);
+        assertThat(commitments.upcoming(owner).week().available()).isNull();
+    }
+
     @Test void matchesTheSyncedStatementExactlyOnceAndPreservesBudgetAndBalances() throws Exception {
         var owner = createUser();
         var external = UUID.randomUUID();
@@ -234,6 +280,8 @@ class CommitmentIT {
         assertThat(data.items()).allSatisfy(row -> assertThat(row.entryId()).isNull());
         assertThat(data.pendingTotal()).isEqualByComparingTo("50.00");
         assertThat(data.reviewTotal()).isEqualByComparingTo("100.00");
+        assertThat(data.week().available()).isNull();
+        assertThat(data.week().review()).isTrue();
         commitments.remove(owner, data.items().get(1).id());
         var second = new BankProvider.RemoteEntry("distinct", "ASSINATURA", amount, today.minusDays(1), "DEBIT", "POSTED");
         sync(owner, external, today, entry, second);

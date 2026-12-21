@@ -36,6 +36,8 @@ import { Brand } from './components/Brand';
 import { api, ApiError } from './lib/api';
 import type { Profile } from './lib/types';
 import { AuthPage } from './features/auth/AuthPage';
+import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
+const Administration = lazy(() => import('./features/administration/Administration').then(m => ({default:m.Administration})));
 const Dashboard = lazy(() =>
   import('./features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })),
 );
@@ -89,6 +91,7 @@ export function App() {
   }
   if (!me.data) return null;
   const profile = me.data;
+  const staff = profile.role && profile.role !== 'USER' ? {...profile, role:profile.role} : null;
   const params = new URLSearchParams(location.search),
     period = params.get('month');
   const assistant = params.get('chat') === '1';
@@ -168,6 +171,7 @@ export function App() {
         ORGANIZAÇÃO
       </Typography>
       {menu(otherLinks)}
+      {staff && menu([{path:'/administration',label:'Administração',icon:<AdminPanelSettingsOutlined/>}])}
       <Box mt="auto" pt={1.5}>
         <Divider sx={{ mb: 2 }} />
         <Stack direction="row" alignItems="center" gap={1}>
@@ -320,6 +324,8 @@ export function App() {
             <Investments />
           ) : location.pathname === '/goals' ? (
             <Goals assistant={assistant} />
+          ) : location.pathname === '/administration' && staff ? (
+            <Administration key={staff.id} profile={staff} />
           ) : location.pathname === '/settings' ? (
             <Settings profile={profile} />
           ) : (

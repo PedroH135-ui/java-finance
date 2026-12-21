@@ -25,15 +25,19 @@ public class CommitmentService {
     public enum Status { EXPECTED, IDENTIFIED, REVIEW }
     public record LinkedAccount(UUID id, String name) {}
     public record Row(UUID id, String description, String accountName, LocalDate dueDate, BigDecimal amount,
+                      @com.fasterxml.jackson.annotation.JsonIgnore UUID accountId,
+                      @com.fasterxml.jackson.annotation.JsonIgnore String statement,
                       boolean monthly, boolean representedByMovement, Status status, UUID entryId, LocalDate bankDate) {}
     public record Upcoming(LocalDate from, LocalDate through, List<LinkedAccount> accounts,
-                           List<Row> items, BigDecimal pendingTotal, BigDecimal reviewTotal) {}
+                           List<Row> items, BigDecimal pendingTotal, BigDecimal reviewTotal, WeekForecast.Result week) {}
 
     private static final int MATCH_DAYS = 3;
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
-    public CommitmentService(JdbcTemplate jdbc, Clock clock) {
+    private final WeekForecast forecast;
+    public CommitmentService(JdbcTemplate jdbc, Clock clock, WeekForecast forecast) {
+        this.forecast = forecast;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -41,7 +45,10 @@ public class CommitmentService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Upcoming upcoming(UUID owner) {
         var from = LocalDate.now(clock);
-        return upcomingThrough(owner,from,from.plusDays(29));
+        var window = upcomingThrough(owner,from,from.plusDays(29));
+        var week = forecast.calculate(owner,from,window.items(),patterns(owner,from,from.plusDays(6)));
+        return new Upcoming(from,window.through(),window.accounts(),window.items(),
+            window.pendingTotal(),window.reviewTotal(),week);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -82,7 +89,7 @@ public class CommitmentService {
             ), resolved AS (
                 SELECT DISTINCT ON (commitment_id,due_date) * FROM candidates ORDER BY commitment_id,due_date,entry_id
             )
-            SELECT c.id, c.description, a.name, c.monthly, c.due_date, c.amount,
+            SELECT c.id, c.description, a.name, c.monthly, c.due_date, c.amount, c.account_id, c.statement_description,
                 EXISTS (SELECT 1 FROM movement m WHERE m.owner_id=c.owner_id AND m.account_id=c.account_id
                     AND m.status='PLANNED' AND m.kind='EXPENSE' AND m.due_date=c.due_date AND m.amount=c.amount
                     AND lower(regexp_replace(trim(m.description),'[[:space:]]+',' ','g')) IN
@@ -98,43 +105,57 @@ public class CommitmentService {
             """, (rs, n) -> {
                 var status = Status.valueOf(rs.getString("status"));
                 return new Row(rs.getObject("id", UUID.class), rs.getString("description"), rs.getString("name"),
-                    rs.getObject("due_date", LocalDate.class), rs.getBigDecimal("amount"), rs.getBoolean("monthly"), rs.getBoolean("represented"), status,
+                    rs.getObject("due_date", LocalDate.class), rs.getBigDecimal("amount"),
+                    rs.getObject("account_id",UUID.class),rs.getString("statement_description"),
+                    rs.getBoolean("monthly"), rs.getBoolean("represented"), status,
                     status == Status.IDENTIFIED ? rs.getObject("entry_id", UUID.class) : null,
                     status == Status.IDENTIFIED ? rs.getObject("bank_date", LocalDate.class) : null);
             }, through.plusDays(6), through.plusDays(6), owner, through.plusDays(6),
             MATCH_DAYS, MATCH_DAYS, through);
         items = items.stream().filter(row -> !row.dueDate().isBefore(from) || row.status()!=Status.IDENTIFIED).toList();
-        return new Upcoming(from, through, accounts, items, total(items, Status.EXPECTED), total(items, Status.REVIEW));
+        return new Upcoming(from, through, accounts, items, total(items, Status.EXPECTED), total(items, Status.REVIEW),null);
     }
 
     public record Suggestion(UUID accountId,String description,BigDecimal amount,LocalDate nextDate) {}
 
     public List<Suggestion> suggestions(UUID owner) {
         LocalDate today=LocalDate.now(clock);
+        return patterns(owner,today,today.plusDays(29)).stream().limit(25).toList();
+    }
+
+    private List<Suggestion> patterns(UUID owner,LocalDate today,LocalDate through) {
         return jdbc.query("""
             WITH debits AS (
               SELECT l.account_id, lower(regexp_replace(trim(e.description),'[[:space:]]+',' ','g')) AS description,
                      e.amount,e.date,date_trunc('month',e.date)::date AS month
               FROM bank_entry e JOIN bank_link l ON l.id=e.link_id AND l.owner_id=e.owner_id
+              JOIN account a ON a.id=l.account_id AND a.owner_id=e.owner_id AND NOT a.archived
               JOIN recognized_consumption f ON f.bank_entry_id=e.id AND f.owner_id=e.owner_id
               WHERE e.owner_id=? AND l.active AND NOT f.hidden AND f.kind='EXPENSE' AND f.status='CONFIRMED'
                 AND e.direction='DEBIT' AND e.provider_status='POSTED' AND e.state NOT IN ('IGNORED','CHANGED')
+                AND e.transfer_id IS NULL AND NOT e.hidden AND trim(e.description)<>''
                 AND e.date BETWEEN ? AND ?
             ), recent AS (
-              SELECT *, dense_rank() OVER (PARTITION BY account_id,description,amount ORDER BY month DESC) AS recency FROM debits
+              SELECT *, dense_rank() OVER (PARTITION BY account_id,description ORDER BY month DESC) AS recency FROM debits
             ), patterns AS (
-              SELECT account_id,description,amount,(max(date)+interval '1 month')::date AS next_date
-              FROM recent WHERE recency<=3 GROUP BY account_id,description,amount
-              HAVING count(*)=3 AND count(DISTINCT month)=3
+              SELECT account_id,description,max(amount) AS amount,
+                least((max(month)+interval '2 months - 1 day')::date,
+                      (max(month)+interval '1 month')::date + max(extract(day FROM date))::int - 1) AS next_date
+              FROM recent WHERE recency<=3 GROUP BY account_id,description
+              HAVING count(*)=3 AND count(DISTINCT month)=3 AND min(amount)=max(amount)
                 AND min(month)=(max(month)-interval '2 months')::date
                 AND max(extract(day FROM date))-min(extract(day FROM date))<=3
             )
             SELECT * FROM patterns p WHERE next_date BETWEEN ? AND ?
               AND NOT EXISTS (SELECT 1 FROM budget_commitment c WHERE c.owner_id=? AND c.account_id=p.account_id
-                AND c.statement_description=p.description AND (c.monthly OR c.due_date=p.next_date))
-            ORDER BY next_date,description LIMIT 25
+                AND (c.statement_description=p.description OR lower(trim(c.description))=p.description)
+                AND ((c.monthly AND c.due_date<=p.next_date+3) OR abs(c.due_date-p.next_date)<=3))
+              AND NOT EXISTS (SELECT 1 FROM movement m WHERE m.owner_id=? AND m.account_id=p.account_id
+                AND m.kind='EXPENSE' AND m.status='PLANNED' AND abs(m.due_date-p.next_date)<=3
+                AND lower(regexp_replace(trim(m.description),'[[:space:]]+',' ','g'))=p.description)
+            ORDER BY next_date,description
             """,(rs,i)->new Suggestion(rs.getObject(1,UUID.class),rs.getString(2),rs.getBigDecimal(3),rs.getObject(4,LocalDate.class)),
-            owner,today.withDayOfMonth(1).minusMonths(3),today,today,today.plusDays(29),owner);
+            owner,today.withDayOfMonth(1).minusMonths(3),today,today,through,owner,owner);
     }
 
     private BigDecimal total(List<Row> items, Status status) {
