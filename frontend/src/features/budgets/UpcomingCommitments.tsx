@@ -18,6 +18,16 @@ interface Commitment {
   bankDate: string | null;
 }
 export interface Upcoming {
+  week?: {
+    through: string;
+    balance: string | null;
+    reserved: string;
+    available: string | null;
+    shortfall: string | null;
+    review: boolean;
+    planned: { description: string; dueDate: string; amount: string }[];
+    recurring: Suggestion[];
+  };
   from: string;
   through: string;
   accounts: { id: string; name: string }[];
