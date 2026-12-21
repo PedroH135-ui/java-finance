@@ -55,7 +55,7 @@ test('salário, regra, cartão, orçamento e investimentos vinculados sem mudar 
  await page.goto('/#/budgets?month='+month);await expect(page.getByRole('heading',{name:'Mercado',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Lazer',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Adicionar categoria ao orçamento / ver todas',exact:true}).click();await expect(page.getByRole('heading',{name:'Lazer',exact:true})).toBeVisible();
  await page.goto('/#/investments?month='+month);await expect(page.getByText('RDB da demonstração',{exact:true})).toBeVisible();
- await page.getByRole('link',{name:'Revisar este registro em Movimentações',exact:true}).click();
+ await page.getByRole('link',{name:'Movimentações',exact:true}).click();await page.getByText(/Aguardando confirmação/).click();await page.getByRole('link',{name:'Revisar no extrato',exact:true}).click();
  const natureDialog=page.getByRole('dialog',{name:'Registro bancário',exact:true});await expect(natureDialog.getByRole('heading',{name:'Aplicação RDB',exact:true})).toBeVisible();
  await natureDialog.getByLabel('Confirmo a natureza escolhida e sua aplicação aos indicadores').check();await natureDialog.getByRole('button',{name:'Confirmar natureza financeira',exact:true}).click();await expect(natureDialog).not.toBeVisible();
  expect((await get(page,reportPath)).competence.expenses).toBe('480.00');

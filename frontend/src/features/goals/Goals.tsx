@@ -1,8 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { today, monthLabel } from '../../lib/format';
 import type { Summary } from '../../lib/types';
 import { CategoryMark } from '../../components/CategoryMark';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import { api, json } from '../../lib/api';
@@ -43,7 +43,13 @@ export function Goals({ assistant = false }: { assistant?: boolean }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
+  const [goalParams] = useSearchParams();
+  const selected = goalParams.get('goal');
   const goals = useQuery({ queryKey: ['goals'], queryFn: () => api<Goal[]>('/goals') });
+  useEffect(() => {
+    if (selected && goals.isSuccess)
+      document.getElementById('goal-' + selected)?.scrollIntoView({ block: 'center' });
+  }, [selected, goals.isSuccess]);
   const [progress, setProgress] = useState<Record<string, string>>({});
   async function chat() {
     if (!message.trim()) return;
@@ -269,7 +275,12 @@ export function Goals({ assistant = false }: { assistant?: boolean }) {
                 <Typography>Nenhuma meta salva.</Typography>
               ) : (
                 goals.data.map((g) => (
-                  <Paper key={g.id} variant="outlined" sx={{ p: 2 }}>
+                  <Paper
+                    key={g.id}
+                    id={'goal-' + g.id}
+                    variant="outlined"
+                    sx={{ p: 2, ...(selected === g.id ? { borderColor: 'primary.main' } : {}) }}
+                  >
                     <Stack spacing={1.5}>
                       <Typography variant="h6">{g.title}</Typography>
                       <GoalPosition id={g.id} />

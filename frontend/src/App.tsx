@@ -317,7 +317,7 @@ export function App() {
           ) : location.pathname === '/banking' ? (
             <Banking />
           ) : location.pathname === '/investments' ? (
-            <Investments />
+            <Investments hidden={hidden} toggleValues={() => setHidden(!hidden)} />
           ) : location.pathname === '/goals' ? (
             <Goals assistant={assistant} />
           ) : location.pathname === '/settings' ? (

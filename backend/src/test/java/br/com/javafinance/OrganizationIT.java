@@ -45,6 +45,20 @@ class OrganizationIT {
  }
  UUID entry(String description,String amount,String direction){UUID id=UUID.randomUUID();jdbc.update("INSERT INTO bank_entry(id,owner_id,link_id,external_id,description,amount,date,direction,provider_status) VALUES (?,?,?,?,?,?,?,?,?)",id,owner,link,id.toString(),description,new BigDecimal(amount),date,direction,"POSTED");return id;}
  Object money(){return List.of(accounts.list(owner),jdbc.queryForObject("SELECT count(*) FROM movement WHERE owner_id=?",Long.class,owner),jdbc.queryForObject("SELECT count(*) FROM posting WHERE owner_id=?",Long.class,owner),jdbc.queryForList("SELECT id,amount,date,direction FROM bank_entry WHERE owner_id=? ORDER BY id",owner));}
+ @Test void chartUsesFullMonthsAndIgnoresHiddenOrMissingRecords(){
+  entry("Aplicação RDB","1000","DEBIT");
+  var previous=entry("Resgate CDB","400","CREDIT");
+  jdbc.update("UPDATE bank_entry SET date=? WHERE id=?",date.minusMonths(1),previous);
+  var before=money();
+  var data=investments.summary(owner,date.withDayOfMonth(1),YearMonth.from(date).atEndOfMonth());
+  assertThat(data.history()).hasSize(6);
+  assertThat(data.history().get(0).contributions()).isNull();
+  assertThat(data.history().get(4).withdrawals()).isEqualByComparingTo("400");
+  assertThat(data.history().getLast().contributions()).isEqualByComparingTo("1000");
+  assertThat(money()).isEqualTo(before);
+  jdbc.update("UPDATE bank_entry SET hidden=true WHERE id=?",previous);
+  assertThat(investments.summary(owner,date.withDayOfMonth(1),date).history().get(4).withdrawals()).isNull();
+ }
  @Test void bindingSeedsCategoriesReadsAndStartsOrganizationWithoutChangingOptOut(){
   assertThat(categories.list(owner)).hasSize(16);assertThat(jobs.preference(owner).enabled()).isTrue();
   verify(provider).transactions(eq(external),any(),any());

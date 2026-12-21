@@ -1,0 +1,798 @@
+.inv {
+  --blue: #225bd7;
+  --sub: #566880;
+  --line: #dfe6f1;
+  --paper: #fff;
+  --soft: #f4f7fc;
+  --tint: #e9f1ff;
+  --green: #04785e;
+  --teal: #078979;
+  color: #102342;
+  font-family: 'Inter Variable', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.inv.dark {
+  --blue: #99bfff;
+  --sub: #afc0d8;
+  --line: #304460;
+  --paper: #13223a;
+  --soft: #182b46;
+  --tint: #193358;
+  --green: #59e4bb;
+  --teal: #53d8cb;
+  color: #f0f6ff;
+}
+.inv :is(h1, h2, h3, strong) {
+  font-family: 'Manrope Variable', sans-serif;
+  letter-spacing: -0.035em;
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.28;
+}
+.inv h1 {
+  font-size: 32px;
+}
+.inv h2 {
+  font-size: 20px;
+}
+.inv h3 {
+  font-size: 18px;
+}
+.inv strong {
+  font-size: 18px;
+}
+.inv b {
+  font-weight: 650;
+}
+.inv small,
+.inv .note {
+  color: var(--sub);
+  font: inherit;
+  font-size: 13px;
+}
+.inv small {
+  display: block;
+  margin-top: 3px;
+}
+.inv h2 small,
+.inv h3 small,
+.inv strong small {
+  display: inline;
+  letter-spacing: normal;
+  font-family: 'Inter Variable', sans-serif;
+  font-weight: 500;
+}
+.inv .big {
+  font-size: 36px;
+  display: block;
+  margin: 4px 0;
+  letter-spacing: -0.045em;
+}
+.inv a,
+.inv .accent {
+  color: var(--blue);
+  font-weight: 650;
+}
+.inv a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  font-size: 13px;
+}
+.inv a:hover {
+  text-decoration: underline;
+}
+.inv .green {
+  color: var(--green);
+}
+.inv
+  :is(
+    .row,
+    .line,
+    .heading,
+    .pair,
+    .tabs,
+    .total,
+    .strip,
+    .holding,
+    .note,
+    .band,
+    .flow,
+    .foot,
+    summary,
+    .legend
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inv :is(.row, .line, .foot) {
+  justify-content: space-between;
+}
+.inv .grow {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.inv .pair {
+  gap: 6px;
+}
+.inv :is(.pair, .note, summary, .holding, a, .free) svg {
+  font-size: 19px;
+  flex-shrink: 0;
+}
+.inv .heading {
+  margin-bottom: 22px;
+}
+.inv .heading button {
+  font-size: 14px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.inv .sheet {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 21px 25px;
+}
+.inv .title {
+  margin: 18px 0 15px;
+}
+.inv .hero {
+  border-radius: 16px;
+  padding: 24px 30px;
+  color: white;
+  background:
+    linear-gradient(103deg, #102551 10%, #102551db 54%, #10255170),
+    url(/horizon.svg) right center/cover,
+    #102551;
+}
+.inv .hero .big {
+  font-size: 40px;
+}
+.inv .hero small {
+  color: #d5e3fe;
+}
+.inv .hero .total {
+  gap: 8%;
+}
+.inv .hero .info {
+  border-left: 1px solid #ffffff47;
+  padding: 5px 0 5px 6%;
+}
+.inv .hero .info strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 25px;
+}
+.inv a.strip {
+  width: 100%;
+  border-top: 1px solid #ffffff40;
+  padding-top: 17px;
+  margin-top: 20px;
+  color: #e2edff;
+  font-weight: 450;
+  gap: 5%;
+}
+.inv .strip div {
+  flex: 1;
+}
+.inv .strip b {
+  display: block;
+  font-size: 18px;
+  color: white;
+  margin-top: 3px;
+}
+.inv .tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 28px;
+  margin: 10px 0 20px;
+}
+.inv .tabs a {
+  border-bottom: 3px solid transparent;
+  padding: 14px 0;
+  font-size: 14px;
+  color: var(--sub);
+  text-decoration: none;
+}
+.inv .tabs a[aria-current],
+.inv .tabs a:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.inv button:not(.MuiButtonBase-root, .MuiSelect-select) {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  width: 100%;
+}
+.inv summary {
+  min-height: 48px;
+  list-style: none;
+  cursor: pointer;
+}
+.inv summary::-webkit-details-marker {
+  display: none;
+}
+.inv summary:hover,
+.inv button.holding:hover,
+.inv button.row:hover {
+  color: var(--blue);
+}
+.inv details[open] > summary .arrow {
+  transform: rotate(90deg);
+}
+.inv .institution {
+  margin-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.inv .institution > summary {
+  padding: 16px 0;
+  font-size: 15px;
+  gap: 13px;
+}
+.inv .institution + .institution {
+  margin: 0;
+}
+.inv .logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  font-weight: 800;
+  background: var(--tint);
+  color: var(--blue);
+  letter-spacing: -0.055em;
+  font-size: 17px;
+}
+.inv .nu {
+  background: #f4e9ff;
+  color: #7c1fc2;
+}
+.inv .inter {
+  background: #fff0dd;
+  color: #a94400;
+}
+.inv .products {
+  background: var(--soft);
+  margin: 0 0 15px 52px;
+  border-radius: 11px;
+  padding: 0 16px;
+}
+.inv .products details + details,
+.inv .flow,
+.inv .line,
+.inv .foot {
+  border-top: 1px solid var(--line);
+}
+.inv .products small {
+  margin: 0;
+}
+.inv button.holding {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.inv .holding b {
+  max-width: 48%;
+}
+.inv .foot {
+  padding-top: 15px;
+}
+.inv .line,
+.inv .flow {
+  padding: 14px 0;
+}
+.inv .line dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+}
+.inv .note {
+  margin: 15px 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inv .manual,
+.inv .free {
+  margin-top: 17px;
+}
+.inv .manual button.row {
+  min-height: 40px;
+}
+.inv .manual small {
+  margin-left: auto;
+}
+.inv .manual {
+  padding-block: 10px;
+}
+.inv .manual .line {
+  flex-wrap: wrap;
+}
+.inv .manual .line .grow {
+  min-width: 120px;
+}
+.inv .band {
+  padding: 13px 20px;
+  background: var(--tint);
+  border-radius: 12px;
+  font-weight: 600;
+  gap: 16px;
+}
+.inv .band small {
+  font-weight: 450;
+}
+.inv .band a {
+  margin-left: auto;
+}
+.inv .picker {
+  gap: 0;
+}
+.inv .picker {
+  background: var(--paper);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.inv .picker button::first-letter {
+  text-transform: uppercase;
+}
+.inv .analysis {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(254px, 1fr);
+  gap: 25px;
+}
+.inv .stats {
+  align-self: center;
+}
+.inv .stats .big {
+  font-size: 31px;
+}
+.inv .stats > div + div {
+  margin: 14px 0;
+}
+.inv .stats .line {
+  justify-content: space-between;
+  gap: 5px;
+}
+.inv .stats b {
+  font-size: 15px;
+}
+.inv .legend {
+  color: var(--sub);
+  font-size: 12px;
+  gap: 17px;
+  margin-top: 7px;
+}
+.inv .legend span:before,
+.inv .stats .line span:before {
+  display: inline-block;
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--blue);
+  margin-right: 6px;
+}
+.inv .legend span + span:before,
+.inv .stats .line + .line span:before {
+  background: var(--teal);
+}
+.inv .plot {
+  height: 165px;
+  position: relative;
+  margin: 20px 0 28px 46px;
+  display: flex;
+  justify-content: space-around;
+}
+.inv .tick {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  align-items: center;
+}
+.inv .tick span {
+  position: absolute;
+  right: calc(100% + 8px);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.inv .plot button.bar {
+  position: relative;
+  width: 15%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 6px;
+  color: var(--sub);
+}
+.inv .plot button.bar:hover,
+.inv .plot .bar[aria-current] {
+  background: var(--tint);
+  color: var(--blue);
+}
+.inv .bar i {
+  width: min(17px, 34%);
+  background: var(--blue);
+  border-radius: 4px 4px 0 0;
+}
+.inv .bar i + i {
+  background: var(--teal);
+}
+.inv .bar b {
+  position: absolute;
+  bottom: -23px;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.inv .nochart {
+  display: block;
+}
+.inv .flow {
+  margin-top: 12px;
+}
+.inv .flow + .flow {
+  margin: 0;
+}
+.inv .flow:last-child {
+  padding-bottom: 0;
+}
+.inv .flow .end {
+  text-align: right;
+  max-width: 42%;
+}
+.inv .flow .end b {
+  display: block;
+  font-size: 16px;
+}
+.inv .flow .positive {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 11%, var(--paper));
+}
+.inv .flow .logo {
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+}
+.inv .review {
+  margin-bottom: 14px;
+  padding-block: 6px;
+}
+.inv .overview {
+  position: relative;
+}
+.inv .eye {
+  position: absolute;
+  left: 196px;
+  top: 15px;
+}
+.inv .goalhead,
+.inv .goals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 20px;
+}
+.inv .goalhead > div:first-child {
+  padding-right: 15px;
+}
+.inv .MuiLinearProgress-root {
+  margin: 12px 0;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.inv .goal {
+  padding: 0;
+  overflow: hidden;
+  align-self: stretch;
+}
+.inv .goal img {
+  width: 100%;
+  height: 115px;
+  object-fit: cover;
+  display: block;
+}
+.inv .goal > div {
+  padding: 18px 22px;
+}
+.inv .goal strong {
+  font-size: 22px;
+  display: block;
+  margin: 10px 0;
+}
+.inv .goal .foot {
+  margin-top: 14px;
+  padding-top: 8px;
+  color: var(--sub);
+  font-size: 13px;
+}
+.inv .goal .foot button {
+  white-space: nowrap;
+}
+.inv .goal:nth-child(even) .MuiLinearProgress-bar {
+  background: var(--teal);
+}
+.inv .free button.row {
+  min-height: 44px;
+}
+@media (max-width: 760px) {
+  .inv {
+    font-size: 13px;
+  }
+  .inv .wide {
+    display: none;
+  }
+  .inv h1 {
+    font-size: 24px;
+  }
+  .inv h2 {
+    font-size: 17px;
+  }
+  .inv h3 {
+    font-size: 16px;
+  }
+  .inv .heading {
+    margin-bottom: 16px;
+  }
+  .inv .heading button {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  .inv .heading button span {
+    margin-right: 2px;
+  }
+  .inv .sheet {
+    padding: 15px;
+  }
+  .inv .hero {
+    padding: 16px 18px;
+    background-position: 70% center;
+  }
+  .inv .hero .total {
+    display: block;
+  }
+  .inv .big,
+  .inv .hero .big {
+    font-size: 30px;
+  }
+  .inv .hero .info {
+    border: 0;
+    padding: 12px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .inv .hero .info strong {
+    font-size: 17px;
+    margin: 0;
+  }
+  .inv .strip b {
+    font-size: 13px;
+  }
+  .inv a.strip {
+    display: grid;
+    grid-template-columns: 1.17fr 0.95fr 1fr;
+    gap: 5px;
+    margin-top: 14px;
+    padding-top: 12px;
+    font-size: 11px;
+    align-items: stretch;
+  }
+  .inv .strip div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .inv .strip div:last-child {
+    text-align: right;
+  }
+  .inv small,
+  .inv .note,
+  .inv a {
+    font-size: 12px;
+  }
+  .inv .tabs {
+    gap: 4px;
+    justify-content: space-between;
+    margin: 6px 0 14px;
+  }
+  .inv .tabs a {
+    font-size: 13px;
+    padding: 12px 0;
+  }
+  .inv .institution > summary {
+    font-size: 14px;
+    gap: 8px;
+    padding: 13px 0;
+  }
+  .inv strong {
+    font-size: 15px;
+  }
+  .inv .logo {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+  .inv .products {
+    margin-left: 0;
+    padding: 0 10px;
+  }
+  .inv .products summary {
+    gap: 6px;
+  }
+  .inv .institution strong {
+    max-width: 42%;
+  }
+  .inv .manual {
+    padding: 7px 14px;
+  }
+  .inv .foot small {
+    margin: 0;
+  }
+  .inv .band {
+    padding: 9px 11px;
+    display: grid;
+    grid-template-columns: 1fr auto 20px;
+    gap: 2px 5px;
+  }
+  .inv .band small {
+    grid-area: 2/1/3/4;
+    font-size: 11px;
+  }
+  .inv .band strong {
+    max-width: 40vw;
+  }
+  .inv .band .pair {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .inv .band .pair > svg {
+    display: none;
+  }
+  .inv .title {
+    margin: 14px 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .inv .analysis {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 13px;
+  }
+  .inv .stats {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr 1.05fr;
+    gap: 8px;
+    align-items: center;
+  }
+  .inv .stats .big {
+    font-size: 22px;
+  }
+  .inv .stats b {
+    font-size: 13px;
+  }
+  .inv .stats > div + div {
+    margin: 0;
+  }
+  .inv .stats .line {
+    padding: 5px 0;
+    font-size: 12px;
+    border: none;
+  }
+  .inv .stats > small {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .inv .stats .line b {
+    font-size: 12px;
+  }
+  .inv .stats .line span:before {
+    display: none;
+  }
+  .inv .plot {
+    height: 117px;
+    margin-left: 38px;
+  }
+  .inv .tick span {
+    font-size: 10px;
+  }
+  .inv .flow .end b {
+    font-size: 13px;
+  }
+  .inv .flow .logo {
+    width: 28px;
+    height: 28px;
+  }
+  .inv .flow {
+    gap: 7px;
+  }
+  .inv .flow small {
+    font-size: 11px;
+  }
+  .inv .goals,
+  .inv .goalhead {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+  .inv .eye {
+    left: 171px;
+    top: 8px;
+  }
+  .inv .goal {
+    padding: 0;
+  }
+  .inv .goal img {
+    height: 76px;
+  }
+  .inv .goal > div {
+    padding: 12px 15px;
+  }
+  .inv .goal strong {
+    font-size: 19px;
+    margin: 5px 0;
+  }
+  .inv .goal .foot {
+    margin-top: 10px;
+    padding-top: 5px;
+  }
+  .inv .MuiLinearProgress-root {
+    height: 8px;
+    margin: 8px 0;
+  }
+}
+@media (max-width: 370px) {
+  .inv h1 {
+    font-size: 20px;
+  }
+  .inv .heading button {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .inv .hero {
+    padding: 14px 12px;
+  }
+  .inv .hero .big {
+    font-size: 27px;
+  }
+  .inv .strip b,
+  .inv .tabs a {
+    font-size: 12px;
+  }
+  .inv .stats .big {
+    font-size: 18px;
+  }
+  .inv .stats .line {
+    flex-wrap: wrap;
+  }
+  .inv .sheet:not(.goal) {
+    padding-inline: 11px;
+  }
+  .inv .institution > summary {
+    gap: 5px;
+  }
+  .inv .institution strong {
+    font-size: 13px;
+  }
+  .inv .flow .logo {
+    display: none;
+  }
+  .inv .band strong {
+    font-size: 13px;
+  }
+}

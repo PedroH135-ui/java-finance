@@ -167,7 +167,7 @@ export function PortfolioPanel({ data, month, hidden, toggleValues }: Props) {
                 valores ficam fora da renda e dos gastos.
               </Typography>
               {portfolio.automatic > 0 && (
-                <Link to={'/investments?month=' + month}>
+                <Link to={'/investments?tab=flows&month=' + month}>
                   Conferir identificações automáticas ({portfolio.automatic})
                 </Link>
               )}

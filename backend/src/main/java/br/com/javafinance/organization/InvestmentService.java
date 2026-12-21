@@ -13,7 +13,8 @@ public class InvestmentService {
     public record Input(@NotBlank @Size(max=100) String name,@NotBlank @Size(max=100) String institution,@NotBlank String instrument,@NotBlank String reportedValue,@NotNull LocalDate valueDate,@PositiveOrZero long version) {}
     public record Flow(UUID id,String description,BigDecimal amount,LocalDate date,String nature,String instrument,UUID positionId,boolean automatic,String destination) {}
     public record Suggested(UUID id,String description,String nature,String instrument) {}
-    public record Summary(List<Position> positions,List<Flow> flows,long totalFlows,BigDecimal contributions,BigDecimal withdrawals,BigDecimal netContributions,List<Suggested> suggestions) {}
+    public record Monthly(String month,BigDecimal contributions,BigDecimal withdrawals) {}
+    public record Summary(List<Position> positions,List<Flow> flows,long totalFlows,BigDecimal contributions,BigDecimal withdrawals,BigDecimal netContributions,List<Suggested> suggestions,List<Monthly> history) {}
     private final JdbcTemplate jdbc;private final AuditService audit;private final FinancialNatureService natures;
     public InvestmentService(JdbcTemplate jdbc,AuditService audit,FinancialNatureService natures){this.jdbc=jdbc;this.audit=audit;this.natures=natures;}
     public List<Position> positions(UUID owner){return jdbc.query("SELECT id,name,institution,instrument,reported_value,value_date,version FROM investment_position WHERE owner_id=? ORDER BY institution,name,id",(rs,n)->new Position(rs.getObject("id",UUID.class),rs.getString("name"),rs.getString("institution"),rs.getString("instrument"),rs.getBigDecimal("reported_value"),rs.getObject("value_date",LocalDate.class),rs.getLong("version")),owner);}
@@ -33,7 +34,25 @@ public class InvestmentService {
         var suggestions=jdbc.query("SELECT b.id,b.description,b.direction FROM bank_entry b LEFT JOIN effective_financial_nature n ON n.entry_id=b.id AND n.owner_id=b.owner_id WHERE b.owner_id=? AND NOT b.hidden AND b.provider_status='POSTED' AND b.state<>'IGNORED' AND b.movement_id IS NULL AND b.transfer_id IS NULL AND n.entry_id IS NULL AND b.date BETWEEN ? AND ? AND EXISTS(SELECT 1 FROM financial_knowledge k WHERE k.active AND k.nature LIKE 'INVESTMENT_%' AND k.direction=b.direction AND financial_description_terms(b.description) @> string_to_array(k.match_text,' ')) ORDER BY b.date DESC,b.id LIMIT 100",(rs,i)->{
             var k=natures.recognize(rs.getString(2),rs.getString(3),rules);return k!=null&&k.nature().startsWith("INVESTMENT_")?new Suggested(rs.getObject(1,UUID.class),rs.getString(2),k.nature(),k.instrument()):null;
         },owner,from,to).stream().filter(Objects::nonNull).toList();
-        return new Summary(positions,flows,((Number)totals.get("count")).longValue(),in,out,in.subtract(out),suggestions);
+        // A single grouped query covers the chart, even when the visible list is capped at 100 rows.
+        var end=java.time.YearMonth.from(to);
+        var history=new ArrayList<Monthly>();
+        if(java.time.YearMonth.from(from).equals(end)){
+            var months=new HashMap<String,Monthly>();
+            jdbc.query("""
+                SELECT to_char(b.date,'YYYY-MM') AS month,
+                  coalesce(sum(b.amount) FILTER(WHERE n.nature='INVESTMENT_IN'),0),
+                  coalesce(sum(b.amount) FILTER(WHERE n.nature='INVESTMENT_OUT'),0)
+                """+where+" GROUP BY 1", rs->{
+                    String key=rs.getString(1);
+                    months.put(key,new Monthly(key,rs.getBigDecimal(2),rs.getBigDecimal(3)));
+                },owner,end.minusMonths(5).atDay(1),to);
+            for(int i=5;i>=0;i--){
+                var key=end.minusMonths(i).toString();
+                history.add(months.getOrDefault(key,new Monthly(key,null,null)));
+            }
+        }
+        return new Summary(positions,flows,((Number)totals.get("count")).longValue(),in,out,in.subtract(out),suggestions,history);
     }
     @Transactional public void save(UUID owner,UUID id,Input input){
         var value=Money.parse(input.reportedValue());

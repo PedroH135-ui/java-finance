@@ -26,7 +26,7 @@ test('Caixinha separa saldo, aportes e rendimento e permite corrigir a natureza'
       '/api/goals/finances':{existingGoalContributions:'500',monthlyResult:'620'},
       '/api/banking/products':{connections:[],positions:[],cards:[],payments:[]},
       '/api/investments':{positions:[],flows:[{...entry,nature:'INVESTMENT_IN',instrument:'RDB',automatic:true,date:'2026-12-12'}],totalFlows:1,contributions:'1000',withdrawals:'200',netContributions:'800',suggestions:[]},
-      '/api/investments/positions':[],
+      '/api/investments/wallet':{banks:[],partial:true,checkedAt:null,invested:null,available:null,profit:null},'/api/investments/positions':[],
       '/api/banking/entries/entry-test/record':entry,
       '/api/banking/entries/entry-test/nature':{automatic:true,suggestion:{nature:'INVESTMENT_IN',instrument:'RDB'},
         bankOptions:[{id:'a',name:'Viagem',instrument:'RDB',status:'ACTIVE'},{id:'b',name:'Reserva',instrument:'RDB',status:'ACTIVE'}]},
@@ -52,6 +52,7 @@ test('Caixinha separa saldo, aportes e rendimento e permite corrigir a natureza'
   await expect(history.getByText('R$ 2.800,00')).toBeVisible();
   await history.getByRole('button',{name:'Fechar'}).click();
   await panel.getByRole('link',{name:'Ver investimentos'}).click();
+  await page.getByRole('link',{name:'Movimentações',exact:true}).click();
   await page.getByRole('link',{name:'Conferir ou corrigir'}).click();
   const dialog=page.getByRole('dialog',{name:'Registro bancário'});
   await expect(dialog.getByText(/Investimento reconhecido automaticamente/)).toBeVisible();

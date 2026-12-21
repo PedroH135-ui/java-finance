@@ -50,6 +50,28 @@ class BankProductsIT {
  BankProductsService.Bill bill(){return products.summary(owner).cards().getFirst().bills().getFirst();}
  String monetary(){return jdbc.queryForObject("SELECT md5(coalesce(string_agg(to_jsonb(p)::text,'' ORDER BY id),'')) FROM posting p WHERE owner_id=?",String.class,owner)+bank.links(owner).getFirst().reportedBalance().toPlainString();}
  void reconcile(){var b=bill();long version=jdbc.queryForObject("SELECT version FROM bank_entry WHERE id=?",Long.class,payment);products.reconcile(owner,b.id(),new BankProductsService.Reconcile(payment,version,b.revision(),true));}
+ @Autowired br.com.javafinance.organization.InvestmentWallet wallet;
+ @Test void bankWalletSeparatesGoalsAndRejectsPartialTotals(){
+  var before=monetary();
+  var principal=new br.com.javafinance.users.UserPrincipal(owner,"",0);
+  var goal=UUID.randomUUID();
+  jdbc.update("INSERT INTO savings_goal(id,owner_id,title,target,saved,months) VALUES(?,?,?,3000,900,3)",goal,owner,"Viagem");
+  read();
+  jdbc.update("UPDATE bank_investment SET goal_id=? WHERE owner_id=?",goal,owner);
+  var snapshot=wallet.wallet(principal);
+  assertThat(snapshot.invested()).isEqualByComparingTo("2500");
+  assertThat(snapshot.assigned()).isEqualByComparingTo("2500");
+  assertThat(snapshot.unassigned()).isEqualByComparingTo("0");
+  assertThat(snapshot.available()).isEqualByComparingTo("2400");
+  assertThat(snapshot.profit()).isNull();
+  var linkGoal=snapshot.banks().getFirst().products().getFirst().positions().getFirst().goal();
+  assertThat(linkGoal.missing()).isEqualByComparingTo("500");
+  assertThat(linkGoal.percent()).isEqualByComparingTo("83.3");
+  assertThat(wallet.wallet(new br.com.javafinance.users.UserPrincipal(UUID.randomUUID(),"",0)).banks()).isEmpty();
+  jdbc.update("UPDATE bank_product_sync SET investments_status='ERROR' WHERE owner_id=?",owner);
+  assertThat(wallet.wallet(principal).invested()).isNull();
+  assertThat(monetary()).isEqualTo(before);
+ }
  @Test void portfolioCountsActiveOnceAndNeverAddsContributionsOrProfitAgain(){
   var before=monetary();
   var active=new BankProductsProvider.Position(UUID.randomUUID(),"Caixinha","FIXED_INCOME","RDB",amount("800"),date,amount("16"),null,"ACTIVE");

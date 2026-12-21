@@ -52,10 +52,12 @@ test('organização completa: PIX, confirmação de RDB, posição e meta sem mu
   const afterNature=await get(page,report);
   expect(Number(afterNature.competence.expenses)).toBe(Number(baseline.competence.expenses)-300);
   expect(afterNature.balance).toBe(baseline.balance);expect(afterNature.cashFlow).toBe(baseline.cashFlow);
-  await page.goto('/#/investments');
-  await expect(page.getByText('Aplicação automática RDB fictícia · RDB',{exact:true})).toBeVisible();
+  await page.goto('/#/investments?tab=flows');
+  await expect(page.getByText('Aplicação automática RDB fictícia',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Carteira',exact:true}).click();
+  await page.getByRole('button',{name:/Investimentos manuais/}).click();
   const existing=(await get(page,'/investments')).positions.find((p:{name:string})=>p.name==='Caixinha fictícia de viagem');
-  if(existing)await page.getByText('Caixinha fictícia de viagem',{exact:true}).locator('..').getByRole('button',{name:'Atualizar posição'}).click();
+  if(existing)await page.getByText('Caixinha fictícia de viagem',{exact:true}).locator('../..').getByRole('button',{name:'Atualizar posição'}).click();
   else await page.getByRole('button',{name:'Cadastrar investimento',exact:true}).click();
   const position=page.getByRole('dialog',{name:existing?'Atualizar posição':'Cadastrar investimento',exact:true});
   await position.getByLabel('Nome do investimento').fill('Caixinha fictícia de viagem');
